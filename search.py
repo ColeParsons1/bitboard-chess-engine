@@ -1,0 +1,221 @@
+"""Negamax search with alpha-beta pruning, material and piece-square
+evaluation, MVV-LVA move ordering and a simple quiescence search for
+captures."""
+
+import time
+
+from board import (
+    WHITE, BLACK, PAWN, KNIGHT, BISHOP, ROOK, QUEEN, KING,
+    Move,
+)
+from moves import pseudo_legal_moves
+
+MATE_SCORE = 100000
+
+PIECE_VALUES = {PAWN: 100, KNIGHT: 320, BISHOP: 330, ROOK: 500, QUEEN: 900, KING: 0}
+
+# Midgame piece-square tables from the "Simplified Evaluation Function"
+# (Tomasz Michniewski), indexed by square with a1 = 0.
+PAWN_PSQT = [
+      0,   0,   0,   0,   0,   0,   0,   0,
+     50,  50,  50,  50,  50,  50,  50,  50,
+     10,  10,  20,  30,  30,  20,  10,  10,
+      5,   5,  10,  25,  25,  10,   5,   5,
+      0,   0,   0,  20,  20,   0,   0,   0,
+      5,  -5, -10,   0,   0, -10,  -5,   5,
+      5,  10,  10, -20, -20,  10,  10,   5,
+      0,   0,   0,   0,   0,   0,   0,   0,
+]
+KNIGHT_PSQT = [
+    -50, -40, -30, -30, -30, -30, -40, -50,
+    -40, -20,   0,   0,   0,   0, -20, -40,
+    -30,   0,  10,  15,  15,  10,   0, -30,
+    -30,   5,  15,  20,  20,  15,   5, -30,
+    -30,   0,  15,  20,  20,  15,   0, -30,
+    -30,   5,  10,  15,  15,  10,   5, -30,
+    -40, -20,   0,   5,   5,   0, -20, -40,
+    -50, -40, -30, -30, -30, -30, -40, -50,
+]
+BISHOP_PSQT = [
+    -20, -10, -10, -10, -10, -10, -10, -20,
+    -10,   0,   0,   0,   0,   0,   0, -10,
+    -10,   0,   5,  10,  10,   5,   0, -10,
+    -10,   5,   5,  10,  10,   5,   5, -10,
+    -10,   0,  10,  10,  10,  10,   0, -10,
+    -10,  10,  10,  10,  10,  10,  10, -10,
+    -10,   5,   0,   0,   0,   0,   5, -10,
+    -20, -10, -10, -10, -10, -10, -10, -20,
+]
+ROOK_PSQT = [
+      0,   0,   0,   0,   0,   0,   0,   0,
+      5,  10,  10,  10,  10,  10,  10,   5,
+     -5,   0,   0,   0,   0,   0,   0,  -5,
+     -5,   0,   0,   0,   0,   0,   0,  -5,
+     -5,   0,   0,   0,   0,   0,   0,  -5,
+     -5,   0,   0,   0,   0,   0,   0,  -5,
+     -5,   0,   0,   0,   0,   0,   0,  -5,
+      0,   0,   0,   5,   5,   0,   0,   0,
+]
+QUEEN_PSQT = [
+    -20, -10, -10,  -5,  -5, -10, -10, -20,
+    -10,   0,   0,   0,   0,   0,   0, -10,
+    -10,   0,   5,   5,   5,   5,   0, -10,
+     -5,   0,   5,   5,   5,   5,   0,  -5,
+      0,   0,   5,   5,   5,   5,   0,  -5,
+    -10,   5,   5,   5,   5,   5,   0, -10,
+    -10,   0,   5,   0,   0,   0,   0, -10,
+    -20, -10, -10,  -5,  -5, -10, -10, -20,
+]
+KING_PSQT = [
+    -30, -40, -40, -50, -50, -40, -40, -30,
+    -30, -40, -40, -50, -50, -40, -40, -30,
+    -30, -40, -40, -50, -50, -40, -40, -30,
+    -30, -40, -40, -50, -50, -40, -40, -30,
+    -20, -30, -30, -40, -40, -30, -30, -20,
+    -10, -20, -20, -20, -20, -20, -20, -10,
+     20,  20,   0,   0,   0,   0,  20,  20,
+     20,  30,  10,   0,   0,  10,  30,  20,
+]
+
+PSQT = {PAWN: PAWN_PSQT, KNIGHT: KNIGHT_PSQT, BISHOP: BISHOP_PSQT,
+        ROOK: ROOK_PSQT, QUEEN: QUEEN_PSQT, KING: KING_PSQT}
+
+
+def _mirror(square):
+    """Flip a square vertically for black piece-square lookups."""
+    return square ^ 56
+
+
+def evaluate(board):
+    """Static evaluation from the side-to-move's perspective (centipawns)."""
+    score = 0
+    for color in (WHITE, BLACK):
+        for pt in range(6):
+            bb = board.pieces[color][pt]
+            while bb:
+                s = (bb & -bb).bit_length() - 1
+                bb &= bb - 1
+                val = PIECE_VALUES[pt] + PSQT[pt][_mirror(s) if color == BLACK else s]
+                score += val if color == WHITE else -val
+    return score if board.side == WHITE else -score
+
+
+class SearchResult(object):
+    def __init__(self, move, score, depth, nodes, elapsed):
+        self.move = move
+        self.score = score
+        self.depth = depth
+        self.nodes = nodes
+        self.elapsed = elapsed
+
+    def __repr__(self):
+        return "SearchResult(move=%s score=%d depth=%d nodes=%d %.2fs)" % (
+            self.move.uci() if self.move else None, self.score, self.depth,
+            self.nodes, self.elapsed)
+
+
+class Searcher(object):
+    """Alpha-beta negamax searcher over pseudo-legal moves with legality
+    filtering inline (make/unmake)."""
+
+    def __init__(self):
+        self.nodes = 0
+        self.start_time = 0.0
+        self.time_limit = None
+
+    def _time_up(self):
+        return (self.time_limit is not None and
+                (self.nodes & 1023) == 0 and
+                time.time() - self.start_time > self.time_limit)
+
+    def _order(self, board, moves):
+        """MVV-LVA ordering: most valuable victim, least valuable attacker."""
+        def key(move):
+            victim = board.piece_at(move.to)
+            attacker = board.piece_at(move.frm)
+            if victim is None:
+                return 0
+            return 10 * PIECE_VALUES[victim[1]] - PIECE_VALUES[attacker[1]]
+        moves.sort(key=key, reverse=True)
+        return moves
+
+    def search(self, board, depth, time_limit=None):
+        """Iterative deepening to ``depth``; returns a SearchResult."""
+        self.nodes = 0
+        self.start_time = time.time()
+        self.time_limit = time_limit
+        best_move, best_score = None, -MATE_SCORE * 2
+        for d in range(1, depth + 1):
+            score, move = self._negamax(board, d, -MATE_SCORE * 2, MATE_SCORE * 2)
+            if move is not None:
+                best_move, best_score = move, score
+            if abs(score) > MATE_SCORE - 1000:
+                break
+            if self._time_up():
+                break
+        return SearchResult(best_move, best_score, depth, self.nodes,
+                            time.time() - self.start_time)
+
+    def _negamax(self, board, depth, alpha, beta):
+        self.nodes += 1
+        color = board.side
+        if depth == 0:
+            return self._quiescence(board, alpha, beta), None
+
+        best, best_move = -MATE_SCORE * 2, None
+        moves = self._order(board, pseudo_legal_moves(board))
+        any_legal = False
+        for move in moves:
+            board.make_move(move)
+            if board.in_check(color):
+                board.unmake_move()
+                continue
+            any_legal = True
+            child_score, _ = self._negamax(board, depth - 1, -beta, -alpha)
+            score = -child_score
+            board.unmake_move()
+            if score > best:
+                best, best_move = score, move
+            if best > alpha:
+                alpha = best
+            if alpha >= beta:
+                break
+            if self._time_up():
+                break
+
+        if not any_legal:
+            if board.in_check(color):
+                return -MATE_SCORE + depth, None   # checkmated
+            return 0, None                          # stalemate
+        return best, best_move
+
+    def _quiescence(self, board, alpha, beta):
+        self.nodes += 1
+        stand_pat = evaluate(board)
+        if stand_pat >= beta:
+            return beta
+        if stand_pat > alpha:
+            alpha = stand_pat
+
+        color = board.side
+        captures = [m for m in self._order(board, pseudo_legal_moves(board))
+                    if board.piece_at(m.to) is not None]
+        for move in captures:
+            board.make_move(move)
+            if board.in_check(color):
+                board.unmake_move()
+                continue
+            score = -self._quiescence(board, -beta, -alpha)
+            board.unmake_move()
+            if score >= beta:
+                return beta
+            if score > alpha:
+                alpha = score
+        return alpha
+
+
+def find_best_move(board, depth=3, time_limit=None):
+    """Convenience wrapper returning (move, score)."""
+    searcher = Searcher()
+    result = searcher.search(board, depth, time_limit)
+    return result.move, result.score

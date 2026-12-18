@@ -1,0 +1,46 @@
+"""Search behaviour tests: mate finding, captures, legality of engine moves."""
+
+import unittest
+
+from fen import parse_fen
+from moves import legal_moves
+from search import Searcher, evaluate, MATE_SCORE
+
+
+class TestSearch(unittest.TestCase):
+    def test_finds_mate_in_one(self):
+        # Back-rank mate: Re8#.
+        board = parse_fen("6k1/5ppp/8/8/8/8/5PPP/4R1K1 w - - 0 1")
+        result = Searcher().search(board, 3)
+        self.assertEqual(result.move.uci(), "e1e8")
+        self.assertGreater(result.score, MATE_SCORE - 100)
+
+    def test_prefers_free_queen(self):
+        board = parse_fen(
+            "rnb1kbnr/pppp1ppp/8/4p1q1/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 1")
+        result = Searcher().search(board, 3)
+        self.assertEqual(result.move.uci(), "f3g5")  # Nxg5 wins the hanging queen
+
+    def test_engine_moves_are_legal(self):
+        board = parse_fen("r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4")
+        searcher = Searcher()
+        for _ in range(4):
+            result = searcher.search(board, 3)
+            self.assertIn(result.move, legal_moves(board))
+            board.make_move(result.move)
+            reply = legal_moves(board)
+            if not reply:
+                break
+            board.make_move(reply[0])
+
+    def test_evaluation_sign(self):
+        board = parse_fen("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1")
+        self.assertEqual(evaluate(board), 0)  # symmetric position
+
+    def test_evaluation_material(self):
+        board = parse_fen("4k3/8/8/8/8/8/8/4K2R w - - 0 1")
+        self.assertGreater(evaluate(board), 400)  # extra rook for white
+
+
+if __name__ == "__main__":
+    unittest.main()
