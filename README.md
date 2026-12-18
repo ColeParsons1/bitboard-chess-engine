@@ -1,0 +1,184 @@
+# Bitboard Chess Engine
+
+A chess engine written in pure Python (standard library only) that uses
+**bitboards** for board representation, **perft-validated** legal move
+generation, and **negamax search with alpha-beta pruning**.
+
+## Overview
+
+Each of the 12 piece-type/color combinations is stored as a single 64-bit
+integer where bit `s` corresponds to square `s` (a1 = 0, h8 = 63). Move
+generation iterates set bits and precomputed attack tables (knight/king jumps,
+sliding rays, pawn attack tables). Pseudo-legal moves are filtered by a
+make/unmake king-safety check, which transparently handles pins and
+en-passant discovered checks. The whole generator is validated with **perft**
+against known node counts, including the tricky "kiwipete" position and
+positions with en-passant pins and underpromotions.
+
+## Features implemented so far
+
+- 64-bit bitboard representation for all piece types and colors
+- Full legal move generation: all pieces, castling (with through-check
+  tests), en passant, promotions and underpromotions
+- Make/unmake with a complete undo stack (no board copying)
+- FEN parsing and serialization with round-trip tests
+- Perft and divide (per-root-move node counting)
+- Negamax search with alpha-beta pruning and iterative deepening
+- Material + midgame piece-square evaluation (Simplified Evaluation tables)
+- MVV-LVA capture move ordering
+- Quiescence search (captures only) to dampen horizon effects
+- Mate/stalemate detection with mate-distance scores
+- ASCII board rendering and an interactive play mode against the engine
+- CLI: `board`, `perft`, `eval`, `play`
+
+## Roadmap
+
+- [ ] Transposition table with Zobrist hashing
+- [ ] Killer moves and history heuristic for move ordering
+- [ ] Null-move pruning and late move reductions
+- [ ] Endgame-specific evaluation (king activity, pawn race)
+- [ ] Opening book support
+- [ ] UCI protocol for use with chess GUIs
+- [ ] Performance: port hot paths to C via ctypes
+
+## Requirements
+
+- Python 3.9+ (developed and tested on 3.9.6)
+- No third-party packages — standard library only
+
+## How to run
+
+Run the test suite (perft validation, FEN round-trips, search behaviour):
+
+```
+python3 -m unittest discover -s tests -v
+```
+
+Actual output (tail):
+
+```
+test_depth_3 (test_perft.TestKiwipetePerft) ... ok
+test_depths_1_and_2 (test_perft.TestKiwipetePerft) ... ok
+test_make_unmake_restores_position (test_perft.TestOtherPositions) ... ok
+test_position_3 (test_perft.TestOtherPositions) ... ok
+test_position_4 (test_perft.TestOtherPositions) ... ok
+test_position_5_promotions (test_perft.TestOtherPositions) ... ok
+test_depths_1_to_4 (test_perft.TestStartPosPerft) ... ok
+test_engine_moves_are_legal (test_search.TestSearch) ... ok
+test_evaluation_material (test_search.TestSearch) ... ok
+test_evaluation_sign (test_search.TestSearch) ... ok
+test_finds_mate_in_one (test_search.TestSearch) ... ok
+test_prefers_free_queen (test_search.TestSearch) ... ok
+
+----------------------------------------------------------------------
+Ran 25 tests in 20.124s
+
+OK
+```
+
+### Perft reference numbers verified by the test suite
+
+| Position | Depth | Nodes |
+| --- | --- | --- |
+| Start position | 1 / 2 / 3 / 4 | 20 / 400 / 8,902 / 197,281 |
+| Kiwipete | 1 / 2 / 3 | 48 / 2,039 / 97,862 |
+| Position 3 (en-passant pins) | 1 / 2 / 3 | 14 / 191 / 2,812 |
+| Position 4 (castling, promotions) | 1 / 2 / 3 | 6 / 264 / 9,467 |
+| Position 5 (promotion captures) | 1 / 2 | 44 / 1,486 |
+
+Perft node counting from the start position:
+
+```
+$ python3 cli.py perft 4
+197281
+
+$ python3 cli.py perft 3 --fen "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -"
+97862
+```
+
+(`perft 4` from the start position takes about 6 seconds on an M-series Mac.)
+
+Per-root-move divide breakdown:
+
+```
+$ python3 cli.py perft 2 --fen "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -" --divide
+a1b1: 43
+a1c1: 43
+a1d1: 43
+a2a3: 44
+...
+h1g1: 43
+total: 2039
+```
+
+Print an ASCII board from any FEN:
+
+```
+$ python3 cli.py board --fen "4k3/8/8/8/8/8/8/4K2R w - - 0 1"
+8 . . . . k . . .
+7 . . . . . . . .
+6 . . . . . . . .
+5 . . . . . . . .
+4 . . . . . . . .
+3 . . . . . . . .
+2 . . . . . . . .
+1 . . . . K . . R
+  a b c d e f g h
+```
+
+Static evaluation (centipawns from the side to move's perspective):
+
+```
+$ python3 cli.py eval --fen "4k3/8/8/8/8/8/8/4K2R w - - 0 1"
+(ASCII board as above)
+evaluation (side to move): 500 centipawns
+```
+
+Play a game against the engine. Type moves in UCI notation; the engine
+replies automatically. `--color black` lets the engine open, `--color both`
+is analysis mode where the engine only moves when you type `go [depth]`.
+Other commands: `moves`, `board`, `fen`, `new`, `quit`.
+
+```
+$ python3 cli.py play --depth 3
+...
+FEN: rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1
+side to move: white
+> e2e4
+...
+engine: b8c6  (score 75, 12234 nodes, 0.91s)
+8 r . b q k b n r
+7 p p p p p p p p
+6 . . n . . . . .
+5 . . . . . . . .
+4 . . . . P . . .
+3 . . . . . . . .
+2 P P P P . P P P
+1 R N B Q K B N R
+  a b c d e f g h
+FEN: r1bqkbnr/pppppppp/2n5/8/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 1 2
+side to move: white
+> d2d4
+...
+engine: g8f6  (score 100, 14058 nodes, 1.95s)
+```
+
+Perft is also available standalone: `python3 perft.py 3 --divide`.
+
+This project has no visual/browser output; everything runs in the terminal.
+
+## Package layout
+
+| File | Contents |
+| --- | --- |
+| `board.py` | Bitboards, precomputed tables, make/unmake, attack detection |
+| `moves.py` | Pseudo-legal and legal move generation for all pieces |
+| `fen.py` | FEN parse + serialize |
+| `perft.py` | Node counting and divide |
+| `search.py` | Negamax alpha-beta, evaluation, quiescence |
+| `cli.py` | ASCII board, `perft` command, interactive play mode |
+| `tests/` | Perft, FEN, search and CLI tests (`unittest`) |
+
+## License
+
+This project is released under the MIT License — see [LICENSE](LICENSE).
