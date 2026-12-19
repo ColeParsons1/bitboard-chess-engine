@@ -90,6 +90,22 @@ class TestCli(unittest.TestCase):
         self.assertIn("engine: e1e8  (mate in 1", out)
         self.assertIn("checkmate.", out)
 
+    def test_play_with_time_budget(self):
+        import re, time
+        inputs = iter(["e2e4", "quit"])
+        start = time.time()
+        with mock.patch("builtins.input", lambda prompt="": next(inputs)):
+            out = self.run_cli(["play", "--time", "0.3"])
+        self.assertLess(time.time() - start, 3.0)
+        m = re.search(r"engine: \w+  \(.*, depth (\d+), \d+ nodes, ([\d.]+)s\)", out)
+        self.assertIsNotNone(m, out)
+        self.assertGreaterEqual(int(m.group(1)), 1)
+        self.assertLess(float(m.group(2)), 1.0)
+
+    def test_bad_time_rejected(self):
+        self.assertIn("time must be positive",
+                      self.run_cli_error(["play", "--time", "0"]))
+
     def test_play_detects_checkmate(self):
         # Fool's mate final position: white is checkmated.
         fen = "rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3"

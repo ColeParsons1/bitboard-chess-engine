@@ -52,16 +52,29 @@ def parse_move_uci(board, uci):
     return None
 
 
-def _engine_move(board, searcher, depth):
-    result = searcher.search(board, depth)
+def _seconds_arg(text):
+    try:
+        value = float(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError("time must be a number of seconds: %r" % text)
+    if not value > 0:
+        raise argparse.ArgumentTypeError("time must be positive")
+    return value
+
+
+def _engine_move(board, searcher, depth, time_limit=None):
+    result = searcher.search(board, depth, time_limit)
     print("engine: %s  (%s, depth %d, %d nodes, %.2fs)" %
           (result.move.uci(), format_score(result.score), result.depth,
            result.nodes, result.elapsed))
     board.make_move(result.move)
 
 
-def play(fen=START_FEN, human_color=WHITE, depth=4):
+def play(fen=START_FEN, human_color=WHITE, depth=4, time_limit=None):
     """Interactive game: human versus engine.
+
+    ``time_limit`` caps each engine move in seconds; the search then
+    returns the deepest iteration finished in time (up to ``depth``).
 
     The engine automatically replies whenever it is not ``human_color``'s
     turn.  Pass ``human_color=None`` for analysis mode (engine moves only
@@ -84,7 +97,7 @@ def play(fen=START_FEN, human_color=WHITE, depth=4):
             print("draw by %s." % reason)
             return
         if human_color is not None and board.side != human_color:
-            _engine_move(board, searcher, depth)
+            _engine_move(board, searcher, depth, time_limit)
             continue
         try:
             line = input("> ").strip()
@@ -113,7 +126,7 @@ def play(fen=START_FEN, human_color=WHITE, depth=4):
             if d < 1:
                 print("usage: go [depth], depth a positive integer")
                 continue
-            _engine_move(board, searcher, d)
+            _engine_move(board, searcher, d, time_limit)
         else:
             move = parse_move_uci(board, line)
             if move is None:
@@ -138,7 +151,11 @@ def main(argv=None):
     p_play.add_argument('--color', default='white',
                         choices=['white', 'black', 'both'],
                         help="side you play; 'both' = engine moves only on 'go'")
-    p_play.add_argument('--depth', type=_depth_arg(1), default=4)
+    p_play.add_argument('--depth', type=_depth_arg(1), default=None,
+                        help='maximum search depth (default 4, or 64 with --time)')
+    p_play.add_argument('--time', type=_seconds_arg, default=None,
+                        help='seconds per engine move (iterative deepening '
+                             'stops at the last finished depth)')
 
     p_board = sub.add_parser('board', help='print the ASCII board')
     p_board.add_argument('--fen', default=START_FEN, type=_fen_arg)
@@ -163,7 +180,10 @@ def main(argv=None):
             print(perft(board, args.depth))
     elif args.command == 'play':
         color = {'white': WHITE, 'black': BLACK, 'both': None}[args.color]
-        play(args.fen, color, args.depth)
+        depth = args.depth
+        if depth is None:
+            depth = 64 if args.time is not None else 4
+        play(args.fen, color, depth, args.time)
     elif args.command == 'eval':
         from search import evaluate
         board = parse_fen(args.fen)

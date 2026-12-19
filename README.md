@@ -82,7 +82,7 @@ positions with en-passant pins and underpromotions.
   material; the search scores repeated or dead positions as 0 and play
   mode announces the draw
 - ASCII board rendering and an interactive play mode against the engine
-- CLI: `board`, `perft`, `eval`, `play`
+- CLI: `board`, `perft`, `eval`, `play` (fixed depth or `--time` per move)
 
 ## Roadmap
 
@@ -228,6 +228,18 @@ side to move: white
 > d2d4
 ...
 engine: g8f6  (+100 cp, depth 3, 7377 nodes, 0.43s)
+```
+
+Give the engine a clock instead of a fixed depth with `--time SECONDS`;
+it deepens until the budget runs out and plays the move from the last
+finished iteration:
+
+```
+$ python3 cli.py play --time 2
+...
+> e2e4
+...
+engine: b8c6  (+25 cp, depth 4, 27648 nodes, 2.07s)
 ```
 
 Scores are shown in centipawns, or as a mate distance once the search
