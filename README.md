@@ -40,13 +40,13 @@ reference machine (Apple Silicon, Python 3.9) the engine searches at
 | --- | --- |
 | Perft speed, start position | 197,281 nodes at depth 4 in 5.0 s = ~39,400 nodes/s with Zobrist updates (7.3 s before occupancy caching) |
 | Perft speed, kiwipete | 97,862 nodes at depth 3 in 2.1 s = ~46,800 nodes/s (was 3.4 s) |
-| Search, start position, depth 3 complete | 0.05 s (1,433 nodes; 12,707 without the transposition table) |
-| Search, start position, depth 4 complete | 0.38 s (7,682 nodes; 191,250 without the table) |
-| Search, start position, depth 5 complete | 22.5 s (589,918 nodes) |
-| Search in a 5 s budget (start position) | completes depth 4 (b1c3, score 0), stops at 5.01 s inside depth 5 and discards that partial iteration |
+| Search, start position, depth 3 complete | 0.04 s (1,249 nodes; 12,707 without table or killers) |
+| Search, start position, depth 4 complete | 0.25 s (3,800 nodes; 7,682 with the table alone, 191,250 with neither) |
+| Search, start position, depth 5 complete | 1.6 s (39,600 nodes; 22.5 s / 589,918 nodes before killer and history ordering) |
+| Search in a 5 s budget (start position) | completes depth 5 (b1c3, score 5), stops at 5.02 s inside depth 6 and discards that partial iteration |
 
 The honest statement of the bar: at ~20k nodes/s in pure Python the
-engine reaches depth 4 in a few-second budget. A competitive engine
+engine reaches depth 5 in a few-second budget. A competitive engine
 needs depth 6+ in the same budget; the roadmap is cut so that most
 milestones attack exactly that gap (see below).
 
@@ -75,7 +75,8 @@ positions with en-passant pins and underpromotions.
 - Perft and divide (per-root-move node counting)
 - Negamax search with alpha-beta pruning and iterative deepening
 - Material + midgame piece-square evaluation (Simplified Evaluation tables)
-- MVV-LVA capture move ordering, with the transposition-table move first
+- Move ordering: transposition-table move, MVV-LVA captures, killer
+  moves, then quiet moves by history score
 - Transposition table (kept across moves in play mode); tests check it
   returns the same scores as the plain search
 - Quiescence search (captures only) to dampen horizon effects
@@ -101,7 +102,9 @@ correctness into measurable strength:
 - [x] **Transposition table with Zobrist hashing**: exact/lower/upper
       bound entries, table move searched first, mate scores stored
       relative to the node
-- [ ] **Killer moves and history heuristic** for move ordering
+- [x] **Killer moves and history heuristic**: two killers per ply and a
+      depth-squared history table; across five test positions this cut
+      nodes from 235,244 to 135,061 (29.3 s to 17.7 s) with identical scores
 - [ ] **Null-move pruning and late move reductions** — the biggest
       depth-per-second levers
 - [ ] **Perft speed**: bulk-counting at the leaf level, then C via

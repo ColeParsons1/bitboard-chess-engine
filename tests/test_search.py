@@ -99,8 +99,9 @@ class TestTranspositionTable(unittest.TestCase):
 
     def test_searches_fewer_nodes(self):
         fen = "r1bq1rk1/pp2bppp/2n2n2/3p4/3P4/2NBPN2/PP3PPP/R2QK2R w KQ - 0 9"
-        plain = Searcher(use_tt=False).search(parse_fen(fen), 3)
-        hashed = Searcher(use_tt=True).search(parse_fen(fen), 3)
+        # Killers off in both, so the saving measured is the table's alone.
+        plain = Searcher(use_tt=False, use_killers=False).search(parse_fen(fen), 3)
+        hashed = Searcher(use_tt=True, use_killers=False).search(parse_fen(fen), 3)
         self.assertEqual(plain.score, hashed.score)
         self.assertLess(hashed.nodes, plain.nodes * 0.6)
 
@@ -112,6 +113,18 @@ class TestTranspositionTable(unittest.TestCase):
         self.assertEqual(first.move.uci(), "a2a8")
         self.assertEqual(again.move.uci(), "a2a8")
         self.assertEqual(again.score, MATE_SCORE - 1)
+
+
+class TestQuietMoveOrdering(unittest.TestCase):
+    def test_killers_and_history_cut_nodes_not_scores(self):
+        fen = "r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4"
+        without = Searcher(use_killers=False).search(parse_fen(fen), 3)
+        searcher = Searcher()
+        with_ = searcher.search(parse_fen(fen), 3)
+        self.assertEqual(without.score, with_.score)
+        self.assertLess(with_.nodes, without.nodes)
+        self.assertTrue(searcher.history)
+        self.assertTrue(any(k[0] is not None for k in searcher.killers))
 
 
 if __name__ == "__main__":

@@ -146,12 +146,15 @@ class Searcher(object):
     CHECK_EVERY = 1024  # nodes between clock reads
     TT_MAX_ENTRIES = 500000
 
-    def __init__(self, use_tt=True):
+    def __init__(self, use_tt=True, use_killers=True):
         self.use_tt = use_tt
+        self.use_killers = use_killers   # killer + history ordering
         # Zobrist key -> (depth, score, flag, best move).  Kept across
         # searches so play mode reuses work from the previous move.
         self.tt = {}
         self.tt_hits = 0
+        self.killers = [[None, None] for _ in range(128)]   # per ply
+        self.history = {}   # (from, to) -> cutoff score for quiet moves
         self.nodes = 0
         self.start_time = 0.0
         self.time_limit = None
@@ -167,9 +170,14 @@ class Searcher(object):
             if time.time() - self.start_time > self.time_limit:
                 self.stopped = True
 
-    def _order(self, board, moves, first=None):
-        """MVV-LVA ordering: most valuable victim, least valuable attacker.
-        ``first`` (the transposition-table move) is searched before all."""
+    def _order(self, board, moves, first=None, ply=None):
+        """Move ordering: the transposition-table move ``first``, then
+        captures by MVV-LVA (most valuable victim, least valuable
+        attacker), then the two killer moves for this ``ply``, then quiet
+        moves by history score."""
+        killers = self.killers[ply] if ply is not None and ply < len(self.killers) else ()
+        history = self.history
+
         def key(move):
             if move == first:
                 return 1 << 20
@@ -179,7 +187,12 @@ class Searcher(object):
             if victim is None:
                 if move.flag == EN_PASSANT:
                     return 10 * PIECE_VALUES[PAWN] - PIECE_VALUES[PAWN]
-                return bonus
+                if bonus:
+                    return bonus
+                if move in killers:
+                    return 95 if move == killers[0] else 90
+                h = history.get((move.frm, move.to), 0)
+                return 80.0 * h / (h + 1000.0)
             return 10 * PIECE_VALUES[victim[1]] - PIECE_VALUES[attacker[1]] + bonus
         moves.sort(key=key, reverse=True)
         return moves
@@ -192,6 +205,8 @@ class Searcher(object):
         self.stopped = False
         self._next_check = self.CHECK_EVERY
         self.tt_hits = 0
+        self.killers = [[None, None] for _ in range(128)]
+        self.history = {}
         if len(self.tt) > self.TT_MAX_ENTRIES:
             self.tt.clear()
         best_move, best_score, completed = None, -MATE_SCORE * 2, 0
@@ -251,7 +266,7 @@ class Searcher(object):
                     return score, tt_move
 
         best, best_move = -MATE_SCORE * 2, None
-        moves = self._order(board, pseudo_legal_moves(board), tt_move)
+        moves = self._order(board, pseudo_legal_moves(board), tt_move, ply)
         any_legal = False
         for move in moves:
             board.make_move(move)
@@ -266,6 +281,15 @@ class Searcher(object):
                 best, best_move = score, move
             if best > alpha:
                 alpha = best
+            if alpha >= beta and self.use_killers and move.promotion is None and \
+                    board.piece_at(move.to) is None and move.flag != EN_PASSANT:
+                # Quiet move refuted the line: remember it for siblings.
+                if ply < len(self.killers):
+                    k = self.killers[ply]
+                    if k[0] != move:
+                        k[1], k[0] = k[0], move
+                key = (move.frm, move.to)
+                self.history[key] = self.history.get(key, 0) + depth * depth
             if alpha >= beta or self.stopped:
                 break
 
