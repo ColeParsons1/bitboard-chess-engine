@@ -6,7 +6,7 @@ import time
 
 from board import (
     WHITE, BLACK, PAWN, KNIGHT, BISHOP, ROOK, QUEEN, KING,
-    Move,
+    EN_PASSANT, Move,
 )
 from moves import pseudo_legal_moves
 
@@ -145,9 +145,12 @@ class Searcher(object):
         def key(move):
             victim = board.piece_at(move.to)
             attacker = board.piece_at(move.frm)
+            bonus = PIECE_VALUES[move.promotion] if move.promotion is not None else 0
             if victim is None:
-                return 0
-            return 10 * PIECE_VALUES[victim[1]] - PIECE_VALUES[attacker[1]]
+                if move.flag == EN_PASSANT:
+                    return 10 * PIECE_VALUES[PAWN] - PIECE_VALUES[PAWN]
+                return bonus
+            return 10 * PIECE_VALUES[victim[1]] - PIECE_VALUES[attacker[1]] + bonus
         moves.sort(key=key, reverse=True)
         return moves
 
@@ -217,8 +220,11 @@ class Searcher(object):
             alpha = stand_pat
 
         color = board.side
+        # Tactical moves only: captures (including en passant) and queen
+        # promotions, which swing material as much as a capture does.
         captures = [m for m in self._order(board, pseudo_legal_moves(board))
-                    if board.piece_at(m.to) is not None]
+                    if board.piece_at(m.to) is not None
+                    or m.flag == EN_PASSANT or m.promotion == QUEEN]
         for move in captures:
             board.make_move(move)
             if board.in_check(color):

@@ -50,6 +50,18 @@ class TestSearch(unittest.TestCase):
         self.assertEqual(move.uci(), "a2a8")
         self.assertEqual(score, MATE_SCORE - 1)
 
+    def test_quiescence_sees_en_passant(self):
+        board = parse_fen("4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1")
+        stand_pat = evaluate(board)
+        q = Searcher()._quiescence(board, -2 * MATE_SCORE, 2 * MATE_SCORE)
+        self.assertGreater(q, stand_pat + 50)  # exd6 wins the d-pawn
+
+    def test_quiescence_sees_promotion(self):
+        board = parse_fen("4k3/P7/8/8/8/8/8/4K3 w - - 0 1")
+        stand_pat = evaluate(board)
+        q = Searcher()._quiescence(board, -2 * MATE_SCORE, 2 * MATE_SCORE)
+        self.assertGreater(q, stand_pat + 700)  # a8=Q
+
     def test_time_limit_keeps_last_completed_iteration(self):
         # A search cut short by its time budget must return the move of the
         # deepest finished iteration, not a half-searched one.
