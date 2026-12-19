@@ -10,6 +10,7 @@ from moves import legal_moves
 from perft import perft
 from search import Searcher, MATE_SCORE, format_score
 from san import move_to_san, parse_san
+from pgn import game_to_pgn
 
 WELCOME = """Commands:
   e2e4 / Nf3   play a move in UCI (promotion e7e8q) or SAN
@@ -18,7 +19,8 @@ WELCOME = """Commands:
   undo         take back the last move (and the engine's reply)
   board        redraw the board
   fen          print the FEN
-  new          reset to the start position
+  pgn          print the game so far as PGN
+  new          go back to the starting position
   quit         leave
 """
 
@@ -78,7 +80,17 @@ def _engine_move(board, searcher, depth, time_limit=None):
     board.make_move(result.move)
 
 
-def play(fen=START_FEN, human_color=WHITE, depth=4, time_limit=None):
+def _game_pgn(start_fen, board, human_color):
+    names = {WHITE: "?", BLACK: "?"}
+    if human_color is not None:
+        names[human_color] = "Human"
+        names[BLACK if human_color == WHITE else WHITE] = "bitboard-chess-engine"
+    return game_to_pgn(start_fen, [u[0] for u in board._undo],
+                       white=names[WHITE], black=names[BLACK])
+
+
+def play(fen=START_FEN, human_color=WHITE, depth=4, time_limit=None,
+         pgn_path=None):
     """Interactive game: human versus engine.
 
     ``time_limit`` caps each engine move in seconds; the search then
@@ -88,6 +100,17 @@ def play(fen=START_FEN, human_color=WHITE, depth=4, time_limit=None):
     turn.  Pass ``human_color=None`` for analysis mode (engine moves only
     on ``go``)."""
     board = parse_fen(fen)
+    start_fen = fen
+    try:
+        _play_loop(board, start_fen, human_color, depth, time_limit)
+    finally:
+        if pgn_path:
+            with open(pgn_path, "w") as fh:
+                fh.write(_game_pgn(start_fen, board, human_color))
+            print("PGN written to", pgn_path)
+
+
+def _play_loop(board, start_fen, human_color, depth, time_limit):
     searcher = Searcher()
     print(WELCOME)
     while True:
@@ -118,7 +141,10 @@ def play(fen=START_FEN, human_color=WHITE, depth=4, time_limit=None):
         if cmd == 'quit':
             return
         elif cmd == 'new':
-            board = parse_fen(START_FEN)
+            while board._undo:
+                board.unmake_move()
+        elif cmd == 'pgn':
+            print(_game_pgn(start_fen, board, human_color))
         elif cmd == 'undo':
             if not board._undo:
                 print("nothing to undo")
@@ -174,6 +200,8 @@ def main(argv=None):
     p_play.add_argument('--time', type=_seconds_arg, default=None,
                         help='seconds per engine move (iterative deepening '
                              'stops at the last finished depth)')
+    p_play.add_argument('--pgn', metavar='FILE', default=None,
+                        help='write the game as PGN to FILE when play ends')
 
     p_board = sub.add_parser('board', help='print the ASCII board')
     p_board.add_argument('--fen', default=START_FEN, type=_fen_arg)
@@ -201,7 +229,7 @@ def main(argv=None):
         depth = args.depth
         if depth is None:
             depth = 64 if args.time is not None else 4
-        play(args.fen, color, depth, args.time)
+        play(args.fen, color, depth, args.time, args.pgn)
     elif args.command == 'eval':
         from search import evaluate
         board = parse_fen(args.fen)

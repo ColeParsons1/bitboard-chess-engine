@@ -83,7 +83,8 @@ positions with en-passant pins and underpromotions.
 - Draw rules: threefold repetition, fifty-move rule and insufficient
   material; the search scores repeated or dead positions as 0 and play
   mode announces the draw
-- ASCII board rendering and an interactive play mode against the engine
+- ASCII board rendering and an interactive play mode against the engine,
+  with undo and PGN export
 - CLI: `board`, `perft`, `eval`, `play` (fixed depth or `--time` per move)
 
 ## Roadmap
@@ -207,7 +208,9 @@ Play a game against the engine. Type moves in UCI (`e2e4`, `e7e8q`) or
 SAN (`e4`, `Nf3`, `O-O`, `exd5`); the engine prints both forms and
 replies automatically. `--color black` lets the engine open, `--color both`
 is analysis mode where the engine only moves when you type `go [depth]`.
-Other commands: `moves`, `undo` (takes back your move and the engine reply), `board`, `fen`, `new`, `quit`.
+Other commands: `moves`, `undo` (takes back your move and the engine reply),
+`pgn` (print the game so far), `board`, `fen`, `new` (back to the starting
+position), `quit`.
 
 ```
 $ python3 cli.py play --depth 3
@@ -231,6 +234,32 @@ side to move: white
 > d2d4
 ...
 engine: g8f6 Nf6  (+100 cp, depth 3, 7377 nodes, 0.49s)
+```
+
+Save the game as PGN (SAN movetext, `SetUp`/`FEN` tags when the game
+started from a custom position) with `--pgn FILE`; the file is written
+when play ends:
+
+```
+$ python3 cli.py play --depth 3 --pgn game.pgn
+...
+> e4
+...
+> d4
+...
+> quit
+PGN written to game.pgn
+
+$ cat game.pgn
+[Event "Casual game"]
+[Site "?"]
+[Date "2026.12.18"]
+[Round "-"]
+[White "Human"]
+[Black "bitboard-chess-engine"]
+[Result "*"]
+
+1. e4 Nc6 2. d4 Nf6 *
 ```
 
 Give the engine a clock instead of a fixed depth with `--time SECONDS`;
@@ -272,6 +301,7 @@ This project has no visual/browser output; everything runs in the terminal.
 | `fen.py` | FEN parse + serialize |
 | `perft.py` | Node counting and divide |
 | `san.py` | SAN output (disambiguation, check/mate suffixes) and parsing |
+| `pgn.py` | PGN export with result detection and 80-column movetext |
 | `search.py` | Negamax alpha-beta, evaluation, quiescence |
 | `cli.py` | ASCII board, `perft` command, interactive play mode |
 | `tests/` | Perft, FEN, search and CLI tests (`unittest`) |
