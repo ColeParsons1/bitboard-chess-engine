@@ -19,7 +19,10 @@ TT_EXACT, TT_LOWER, TT_UPPER = 0, 1, 2
 PIECE_VALUES = {PAWN: 100, KNIGHT: 320, BISHOP: 330, ROOK: 500, QUEEN: 900, KING: 0}
 
 # Midgame piece-square tables from the "Simplified Evaluation Function"
-# (Tomasz Michniewski), indexed by square with a1 = 0.
+# (Tomasz Michniewski), written as the board is drawn from White's side:
+# the first row is rank 8 (a8..h8) and the last row is rank 1.  White
+# looks a square up with ``square ^ 56``; Black uses the square as is,
+# which mirrors the table vertically.
 PAWN_PSQT = [
       0,   0,   0,   0,   0,   0,   0,   0,
      50,  50,  50,  50,  50,  50,  50,  50,
@@ -86,7 +89,7 @@ PSQT = {PAWN: PAWN_PSQT, KNIGHT: KNIGHT_PSQT, BISHOP: BISHOP_PSQT,
 
 
 def _mirror(square):
-    """Flip a square vertically for black piece-square lookups."""
+    """Flip a square vertically (a1 <-> a8)."""
     return square ^ 56
 
 
@@ -99,7 +102,7 @@ def evaluate(board):
             while bb:
                 s = (bb & -bb).bit_length() - 1
                 bb &= bb - 1
-                val = PIECE_VALUES[pt] + PSQT[pt][_mirror(s) if color == BLACK else s]
+                val = PIECE_VALUES[pt] + PSQT[pt][_mirror(s) if color == WHITE else s]
                 score += val if color == WHITE else -val
     return score if board.side == WHITE else -score
 

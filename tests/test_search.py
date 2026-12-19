@@ -37,6 +37,20 @@ class TestSearch(unittest.TestCase):
         board = parse_fen("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1")
         self.assertEqual(evaluate(board), 0)  # symmetric position
 
+    def test_piece_square_tables_face_the_right_way(self):
+        # Advanced pawns and a castled king must score better, for both colors.
+        e2 = evaluate(parse_fen("4k3/8/8/8/8/8/4P3/4K3 w - - 0 1"))
+        e4 = evaluate(parse_fen("4k3/8/8/8/4P3/8/8/4K3 w - - 0 1"))
+        e7 = evaluate(parse_fen("7k/4P3/8/8/8/8/8/K7 w - - 0 1"))
+        self.assertLess(e2, e4)
+        self.assertLess(e4, e7)
+        black_e5 = evaluate(parse_fen("4k3/8/8/4p3/8/8/8/4K3 b - - 0 1"))
+        black_e7 = evaluate(parse_fen("4k3/4p3/8/8/8/8/8/4K3 b - - 0 1"))
+        self.assertGreater(black_e5, black_e7)
+        castled = evaluate(parse_fen("r5k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1"))
+        exposed = evaluate(parse_fen("r5k1/5ppp/8/8/8/6K1/5PPP/R7 w - - 0 1"))
+        self.assertGreater(castled, exposed)
+
     def test_evaluation_material(self):
         board = parse_fen("4k3/8/8/8/8/8/8/4K2R w - - 0 1")
         self.assertGreater(evaluate(board), 400)  # extra rook for white

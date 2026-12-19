@@ -30,8 +30,9 @@ python3 -m unittest discover -s tests -v
   live Italian-game position at depth 3.
 - **Playing strength today**: `cli.py match` plays paired-opening
   engine-vs-engine matches. Depth 3 scored +6 =2 -0 (87.5%, about +338
-  Elo) against depth 1 over 8 games; several wins came only by material
-  adjudication, so converting won endgames is the clear weak spot.
+  Elo) against depth 1 over 8 games, four of the wins by checkmate; two
+  wins still needed material adjudication, so converting won endgames is
+  the clear weak spot.
 
 **Scale it must handle**: full games at several seconds per move. On the
 reference machine (Apple Silicon, Python 3.9) the engine searches at
@@ -41,10 +42,10 @@ reference machine (Apple Silicon, Python 3.9) the engine searches at
 | --- | --- |
 | Perft speed, start position | 197,281 nodes at depth 4 in 5.0 s = ~39,400 nodes/s with Zobrist updates (7.3 s before occupancy caching) |
 | Perft speed, kiwipete | 97,862 nodes at depth 3 in 2.1 s = ~46,800 nodes/s (was 3.4 s) |
-| Search, start position, depth 3 complete | 0.04 s (1,249 nodes; 12,707 without table or killers) |
-| Search, start position, depth 4 complete | 0.25 s (3,800 nodes; 7,682 with the table alone, 191,250 with neither) |
-| Search, start position, depth 5 complete | 1.6 s (39,600 nodes; 22.5 s / 589,918 nodes before killer and history ordering) |
-| Search in a 5 s budget (start position) | completes depth 5 (b1c3, score 5), stops at 5.02 s inside depth 6 and discards that partial iteration |
+| Search, start position, depth 3 complete | 0.06 s (1,240 nodes) |
+| Search, start position, depth 4 complete | 0.37 s (3,888 nodes; 191,250 before the transposition table and killers) |
+| Search, start position, depth 5 complete | 1.5 s (30,430 nodes; 22.5 s / 589,918 nodes before killer and history ordering) |
+| Search in a 5 s budget (start position) | completes depth 5 (b1c3, score 40), stops at 5.04 s inside depth 6 and discards that partial iteration |
 
 The honest statement of the bar: at ~20k nodes/s in pure Python the
 engine reaches depth 5 in a few-second budget. A competitive engine
@@ -218,15 +219,15 @@ fixed depth with a clock:
 ```
 $ python3 cli.py search --depth 5
 depth  1  +50 cp     nodes      41    0.00s  pv Nc3
-depth  2  +0 cp      nodes     192    0.01s  pv Nc3 Nc6
-depth  3  +50 cp     nodes    1119    0.06s  pv Nc3 Nc6 Nf3
-depth  4  +0 cp      nodes    2611    0.33s  pv Nc3 Nc6 Nf3 Nf6
-depth  5  +5 cp      nodes   36231    2.03s  pv Nc3 Nc6 Nh3 Nf6 Nf4
+depth  2  +0 cp      nodes     202    0.02s  pv Nc3 Nc6
+depth  3  +50 cp     nodes    1106    0.07s  pv Nc3 Nc6 Nf3
+depth  4  +0 cp      nodes    2753    0.41s  pv Nc3 Nc6 Nf3 Nf6
+depth  5  +40 cp     nodes   28241    1.80s  pv Nc3 Nc6 Nf3 Nf6 d4
 bestmove b1c3 (Nc3)
 
 $ python3 cli.py search --fen "r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5Q2/PPPP1PPP/RNB1K1NR w KQkq - 4 4"
-depth  1  +120 cp    nodes      85    0.00s  pv Bxf7+
-depth  2  mate in 1  nodes     329    0.04s  pv Qxf7#
+depth  1  +85 cp     nodes      85    0.00s  pv Qxf7#
+depth  2  mate in 1  nodes     299    0.04s  pv Qxf7#
 bestmove f3f7 (Qxf7#)
 ```
 
@@ -245,7 +246,7 @@ FEN: rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1
 side to move: white
 > e2e4
 ...
-engine: b8c6 Nc6  (+75 cp, depth 3, 1882 nodes, 0.11s)
+engine: b8c6 Nc6  (+10 cp, depth 3, 1375 nodes, 0.11s)
 8 r . b q k b n r
 7 p p p p p p p p
 6 . . n . . . . .
@@ -259,7 +260,7 @@ FEN: r1bqkbnr/pppppppp/2n5/8/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 1 2
 side to move: white
 > d2d4
 ...
-engine: g8f6 Nf6  (+100 cp, depth 3, 7377 nodes, 0.49s)
+engine: d7d5 d5  (+20 cp, depth 3, 1828 nodes, 0.23s)
 ```
 
 Save the game as PGN (SAN movetext, `SetUp`/`FEN` tags when the game
@@ -285,7 +286,7 @@ $ cat game.pgn
 [Black "bitboard-chess-engine"]
 [Result "*"]
 
-1. e4 Nc6 2. d4 Nf6 *
+1. e4 Nc6 2. d4 d5 *
 ```
 
 Give the engine a clock instead of a fixed depth with `--time SECONDS`;
@@ -297,7 +298,7 @@ $ python3 cli.py play --time 2
 ...
 > e2e4
 ...
-engine: b8c6 Nc6  (+25 cp, depth 4, 29697 nodes, 2.06s)
+engine: g8f6 Nf6  (-35 cp, depth 4, 22528 nodes, 2.02s)
 ```
 
 Scores are shown in centipawns, or as a mate distance once the search
@@ -321,18 +322,18 @@ side to a clock:
 
 ```
 $ python3 cli.py match --depth-a 3 --depth-b 1 --openings 4 --max-plies 100
-game  1: A(d3) vs B(d1)  1-0  (material adjudication, 100 plies)
-game  2: B(d1) vs A(d3)  0-1  (checkmate, 45 plies)
-game  3: A(d3) vs B(d1)  1-0  (material adjudication, 100 plies)
+game  1: A(d3) vs B(d1)  1/2-1/2  (adjudicated draw, 100 plies)
+game  2: B(d1) vs A(d3)  0-1  (checkmate, 85 plies)
+game  3: A(d3) vs B(d1)  1-0  (checkmate, 44 plies)
 game  4: B(d1) vs A(d3)  1/2-1/2  (adjudicated draw, 100 plies)
-game  5: A(d3) vs B(d1)  1-0  (material adjudication, 100 plies)
-game  6: B(d1) vs A(d3)  1/2-1/2  (threefold repetition, 29 plies)
-game  7: A(d3) vs B(d1)  1-0  (checkmate, 64 plies)
-game  8: B(d1) vs A(d3)  0-1  (checkmate, 67 plies)
+game  5: A(d3) vs B(d1)  1-0  (checkmate, 85 plies)
+game  6: B(d1) vs A(d3)  0-1  (checkmate, 68 plies)
+game  7: A(d3) vs B(d1)  1-0  (material adjudication, 100 plies)
+game  8: B(d1) vs A(d3)  0-1  (material adjudication, 100 plies)
 A(d3) vs B(d1): +6 =2 -0  score 87.5%  Elo +338
 ```
 
-(about two minutes on an M-series Mac)
+(about two and a half minutes on an M-series Mac)
 
 Run as a UCI engine (for chess GUIs such as Cute Chess or Arena, or match
 runners): point the GUI at `python3 /path/to/cli.py uci`. Supported
@@ -345,8 +346,8 @@ $ printf 'uci\nposition startpos moves e2e4\ngo movetime 1000\nquit\n' | python3
 id name bitboard-chess-engine
 id author Cole Parsons
 uciok
-info depth 4 score cp 25 nodes 12289 time 1050 pv b8c6 b1c3 g8f6 g1f3 a8b8
-bestmove b8c6
+info depth 4 score cp -35 nodes 10240 time 1064 pv g8f6 e4e5 f6e4 d2d3 e4c5
+bestmove g8f6
 ```
 
 Perft is also available standalone: `python3 perft.py 3 --divide`.
