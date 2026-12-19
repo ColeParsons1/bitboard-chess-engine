@@ -86,7 +86,8 @@ positions with en-passant pins and underpromotions.
   mode announces the draw
 - ASCII board rendering and an interactive play mode against the engine,
   with undo and PGN export
-- CLI: `board`, `perft`, `eval`, `play` (fixed depth or `--time` per move)
+- CLI: `board`, `perft`, `eval`, `search` (per-depth principal variation),
+  `play` (fixed depth or `--time` per move)
 
 ## Roadmap
 
@@ -205,6 +206,26 @@ Static evaluation (centipawns from the side to move's perspective):
 $ python3 cli.py eval --fen "4k3/8/8/8/8/8/8/4K2R w - - 0 1"
 (ASCII board as above)
 evaluation (side to move): 500 centipawns
+```
+
+Analyse a position: one line per finished depth with the score, node
+count, cumulative time and principal variation (read from the
+transposition table), then the best move. `--time SECONDS` replaces the
+fixed depth with a clock:
+
+```
+$ python3 cli.py search --depth 5
+depth  1  +50 cp     nodes      41    0.00s  pv Nc3
+depth  2  +0 cp      nodes     192    0.01s  pv Nc3 Nc6
+depth  3  +50 cp     nodes    1119    0.06s  pv Nc3 Nc6 Nf3
+depth  4  +0 cp      nodes    2611    0.33s  pv Nc3 Nc6 Nf3 Nf6
+depth  5  +5 cp      nodes   36231    2.03s  pv Nc3 Nc6 Nh3 Nf6 Nf4
+bestmove b1c3 (Nc3)
+
+$ python3 cli.py search --fen "r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5Q2/PPPP1PPP/RNB1K1NR w KQkq - 4 4"
+depth  1  +120 cp    nodes      85    0.00s  pv Bxf7+
+depth  2  mate in 1  nodes     329    0.04s  pv Qxf7#
+bestmove f3f7 (Qxf7#)
 ```
 
 Play a game against the engine. Type moves in UCI (`e2e4`, `e7e8q`) or

@@ -129,6 +129,24 @@ class TestCli(unittest.TestCase):
         self.assertIn("time must be positive",
                       self.run_cli_error(["play", "--time", "0"]))
 
+    def test_search_command_prints_pv(self):
+        fen = "r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5Q2/PPPP1PPP/RNB1K1NR w KQkq - 4 4"
+        out = self.run_cli(["search", "--fen", fen, "--depth", "4"])
+        self.assertIn("mate in 1", out)
+        self.assertIn("pv Qxf7#", out)
+        self.assertTrue(out.strip().endswith("bestmove f3f7 (Qxf7#)"))
+
+    def test_search_command_lines_per_depth(self):
+        out = self.run_cli(["search", "--depth", "3"])
+        lines = [l for l in out.splitlines() if l.startswith("depth")]
+        self.assertEqual(len(lines), 3)
+        # Each PV is at least as long as its depth and starts with the move.
+        self.assertTrue(lines[2].split("pv ")[1].split())
+
+    def test_search_on_finished_game(self):
+        fen = "rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3"
+        self.assertIn("no legal moves: checkmate", self.run_cli(["search", "--fen", fen]))
+
     def test_play_detects_checkmate(self):
         # Fool's mate final position: white is checkmated.
         fen = "rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3"

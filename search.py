@@ -8,7 +8,7 @@ from board import (
     WHITE, BLACK, PAWN, KNIGHT, BISHOP, ROOK, QUEEN, KING,
     EN_PASSANT, Move,
 )
-from moves import pseudo_legal_moves
+from moves import pseudo_legal_moves, legal_moves
 
 MATE_SCORE = 100000
 MATE_BOUND = MATE_SCORE - 1000   # scores beyond this are mate scores
@@ -236,6 +236,26 @@ class Searcher(object):
         if board.halfmove >= 4 and board.hash in board.history[-board.halfmove:]:
             return True
         return board.insufficient_material()
+
+    def principal_variation(self, board, first=None, max_len=20):
+        """The expected line of play: ``first`` (normally the search's best
+        move) followed by the best moves stored in the transposition
+        table.  Stops at an unknown, illegal or repeated position."""
+        line, seen = [], set()
+        move = first
+        while len(line) < max_len:
+            if move is None:
+                entry = self.tt.get(board.hash)
+                move = entry[3] if entry else None
+            if move is None or board.hash in seen or move not in legal_moves(board):
+                break
+            seen.add(board.hash)
+            line.append(move)
+            board.make_move(move)
+            move = None
+        for _ in line:
+            board.unmake_move()
+        return line
 
     def _negamax(self, board, depth, alpha, beta, ply=0):
         """Return (score, best_move).  ``ply`` is the distance from the

@@ -9,7 +9,7 @@ from fen import parse_fen, to_fen, START_FEN
 from moves import legal_moves
 from perft import perft
 from search import Searcher, MATE_SCORE, format_score
-from san import move_to_san, parse_san
+from san import move_to_san, parse_san, moves_to_san
 from pgn import game_to_pgn
 
 WELCOME = """Commands:
@@ -78,6 +78,36 @@ def _engine_move(board, searcher, depth, time_limit=None):
            format_score(result.score), result.depth,
            result.nodes, result.elapsed))
     board.make_move(result.move)
+
+
+def analyse(board, depth, time_limit=None, out=None):
+    """Iterative-deepening analysis printing one line per finished depth:
+    depth, score, nodes, time and the principal variation in SAN."""
+    out = out or sys.stdout
+    searcher = Searcher()
+    result = None
+    for d in range(1, depth + 1):
+        remaining = None
+        if time_limit is not None:
+            remaining = time_limit - (result.elapsed if result else 0.0)
+            if remaining <= 0:
+                break
+        step = searcher.search(board, d, remaining)
+        if step.depth < d:          # ran out of time inside this depth
+            break
+        elapsed = step.elapsed + (result.elapsed if result else 0.0)
+        result = step
+        result.elapsed = elapsed
+        pv = searcher.principal_variation(board, step.move)
+        out.write("depth %2d  %-10s nodes %7d  %6.2fs  pv %s\n" % (
+            d, format_score(step.score), step.nodes, elapsed,
+            " ".join(moves_to_san(board, pv))))
+        if abs(step.score) > MATE_SCORE - 1000:
+            break
+    if result is None:   # not even depth 1 finished in time
+        result = searcher.search(board, 1)
+    out.write("bestmove %s (%s)\n" % (result.move.uci(), move_to_san(board, result.move)))
+    return result
 
 
 def _game_pgn(start_fen, board, human_color):
@@ -203,6 +233,13 @@ def main(argv=None):
     p_play.add_argument('--pgn', metavar='FILE', default=None,
                         help='write the game as PGN to FILE when play ends')
 
+    p_search = sub.add_parser('search', help='analyse a position and print the best line')
+    p_search.add_argument('--fen', default=START_FEN, type=_fen_arg)
+    p_search.add_argument('--depth', type=_depth_arg(1), default=None,
+                          help='maximum depth (default 4, or 64 with --time)')
+    p_search.add_argument('--time', type=_seconds_arg, default=None,
+                          help='seconds to think')
+
     p_board = sub.add_parser('board', help='print the ASCII board')
     p_board.add_argument('--fen', default=START_FEN, type=_fen_arg)
 
@@ -230,6 +267,14 @@ def main(argv=None):
         if depth is None:
             depth = 64 if args.time is not None else 4
         play(args.fen, color, depth, args.time, args.pgn)
+    elif args.command == 'search':
+        board = parse_fen(args.fen)
+        if not legal_moves(board):
+            print("no legal moves: %s" % ("checkmate" if board.in_check(board.side)
+                                          else "stalemate"))
+            return
+        depth = args.depth or (64 if args.time is not None else 4)
+        analyse(board, depth, args.time)
     elif args.command == 'eval':
         from search import evaluate
         board = parse_fen(args.fen)

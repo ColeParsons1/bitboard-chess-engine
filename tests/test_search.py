@@ -114,6 +114,22 @@ class TestTranspositionTable(unittest.TestCase):
         self.assertEqual(again.move.uci(), "a2a8")
         self.assertEqual(again.score, MATE_SCORE - 1)
 
+    def test_principal_variation_is_legal_and_restores_board(self):
+        from fen import to_fen
+        board = parse_fen("r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4")
+        before = to_fen(board)
+        searcher = Searcher()
+        result = searcher.search(board, 4)
+        pv = searcher.principal_variation(board, result.move)
+        self.assertEqual(pv[0], result.move)
+        self.assertGreaterEqual(len(pv), 2)
+        for move in pv:
+            self.assertIn(move, legal_moves(board))
+            board.make_move(move)
+        for _ in pv:
+            board.unmake_move()
+        self.assertEqual(to_fen(board), before)
+
 
 class TestQuietMoveOrdering(unittest.TestCase):
     def test_killers_and_history_cut_nodes_not_scores(self):
