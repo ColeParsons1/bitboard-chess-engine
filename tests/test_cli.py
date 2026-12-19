@@ -34,6 +34,13 @@ class TestCli(unittest.TestCase):
         self.assertIsNotNone(cli.parse_move_uci(board, "e2e4"))
         self.assertIsNone(cli.parse_move_uci(board, "e2e5"))
 
+    def test_play_accepts_san(self):
+        inputs = iter(["Nf3", "d5", "quit"])
+        with mock.patch("builtins.input", lambda prompt="": next(inputs)):
+            out = self.run_cli(["play", "--color", "both"])
+        self.assertNotIn("illegal move", out)
+        self.assertIn("FEN: rnbqkbnr/ppp1pppp/8/3p4/8/5N2/PPPPPPPP/RNBQKB1R w KQkq d6 0 2", out)
+
     def test_play_mode_scripted(self):
         inputs = iter(["e2e4", "zz99", "quit"])
         with mock.patch("builtins.input", lambda prompt="": next(inputs)):
@@ -87,7 +94,7 @@ class TestCli(unittest.TestCase):
         with mock.patch("builtins.input", lambda prompt="": next(inputs)):
             out = self.run_cli(["play", "--color", "both",
                                 "--fen", "6k1/5ppp/8/8/8/8/5PPP/4R1K1 w - - 0 1"])
-        self.assertIn("engine: e1e8  (mate in 1", out)
+        self.assertIn("engine: e1e8 Re8#  (mate in 1", out)
         self.assertIn("checkmate.", out)
 
     def test_play_with_time_budget(self):
@@ -97,7 +104,7 @@ class TestCli(unittest.TestCase):
         with mock.patch("builtins.input", lambda prompt="": next(inputs)):
             out = self.run_cli(["play", "--time", "0.3"])
         self.assertLess(time.time() - start, 3.0)
-        m = re.search(r"engine: \w+  \(.*, depth (\d+), \d+ nodes, ([\d.]+)s\)", out)
+        m = re.search(r"engine: \w+ \S+  \(.*, depth (\d+), \d+ nodes, ([\d.]+)s\)", out)
         self.assertIsNotNone(m, out)
         self.assertGreaterEqual(int(m.group(1)), 1)
         self.assertLess(float(m.group(2)), 1.0)

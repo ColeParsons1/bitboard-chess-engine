@@ -9,9 +9,10 @@ from fen import parse_fen, to_fen, START_FEN
 from moves import legal_moves
 from perft import perft
 from search import Searcher, MATE_SCORE, format_score
+from san import move_to_san, parse_san
 
 WELCOME = """Commands:
-  e2e4        play a move (from-to, promotion e7e8q)
+  e2e4 / Nf3   play a move in UCI (promotion e7e8q) or SAN
   go [d]       engine plays a move for the side to move (depth d)
   moves        list legal moves
   board        redraw the board
@@ -43,6 +44,11 @@ def _depth_arg(minimum):
     return parse
 
 
+def parse_move(board, text):
+    """Accept a move in UCI (``g1f3``) or SAN (``Nf3``, ``O-O``)."""
+    return parse_move_uci(board, text) or parse_san(board, text)
+
+
 def parse_move_uci(board, uci):
     """Find the legal move matching a UCI string like 'e2e4' or 'e7e8q'."""
     uci = uci.strip().lower()
@@ -64,8 +70,9 @@ def _seconds_arg(text):
 
 def _engine_move(board, searcher, depth, time_limit=None):
     result = searcher.search(board, depth, time_limit)
-    print("engine: %s  (%s, depth %d, %d nodes, %.2fs)" %
-          (result.move.uci(), format_score(result.score), result.depth,
+    print("engine: %s %s  (%s, depth %d, %d nodes, %.2fs)" %
+          (result.move.uci(), move_to_san(board, result.move),
+           format_score(result.score), result.depth,
            result.nodes, result.elapsed))
     board.make_move(result.move)
 
@@ -128,7 +135,7 @@ def play(fen=START_FEN, human_color=WHITE, depth=4, time_limit=None):
                 continue
             _engine_move(board, searcher, d, time_limit)
         else:
-            move = parse_move_uci(board, line)
+            move = parse_move(board, line)
             if move is None:
                 print("illegal move:", line)
             else:

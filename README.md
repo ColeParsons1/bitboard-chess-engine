@@ -70,6 +70,8 @@ positions with en-passant pins and underpromotions.
 - Incremental 64-bit Zobrist hashing (fixed seed, ep square counted only
   when a capture is possible) plus a history of earlier position keys
 - FEN parsing and serialization with round-trip tests
+- Standard Algebraic Notation output and input (`Nbd2`, `exd6`, `b8=Q+`,
+  `O-O-O`, `Re8#`)
 - Perft and divide (per-root-move node counting)
 - Negamax search with alpha-beta pruning and iterative deepening
 - Material + midgame piece-square evaluation (Simplified Evaluation tables)
@@ -201,7 +203,8 @@ $ python3 cli.py eval --fen "4k3/8/8/8/8/8/8/4K2R w - - 0 1"
 evaluation (side to move): 500 centipawns
 ```
 
-Play a game against the engine. Type moves in UCI notation; the engine
+Play a game against the engine. Type moves in UCI (`e2e4`, `e7e8q`) or
+SAN (`e4`, `Nf3`, `O-O`, `exd5`); the engine prints both forms and
 replies automatically. `--color black` lets the engine open, `--color both`
 is analysis mode where the engine only moves when you type `go [depth]`.
 Other commands: `moves`, `board`, `fen`, `new`, `quit`.
@@ -213,7 +216,7 @@ FEN: rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1
 side to move: white
 > e2e4
 ...
-engine: b8c6  (+75 cp, depth 3, 1882 nodes, 0.09s)
+engine: b8c6 Nc6  (+75 cp, depth 3, 1882 nodes, 0.11s)
 8 r . b q k b n r
 7 p p p p p p p p
 6 . . n . . . . .
@@ -227,7 +230,7 @@ FEN: r1bqkbnr/pppppppp/2n5/8/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 1 2
 side to move: white
 > d2d4
 ...
-engine: g8f6  (+100 cp, depth 3, 7377 nodes, 0.43s)
+engine: g8f6 Nf6  (+100 cp, depth 3, 7377 nodes, 0.49s)
 ```
 
 Give the engine a clock instead of a fixed depth with `--time SECONDS`;
@@ -239,7 +242,7 @@ $ python3 cli.py play --time 2
 ...
 > e2e4
 ...
-engine: b8c6  (+25 cp, depth 4, 27648 nodes, 2.07s)
+engine: b8c6 Nc6  (+25 cp, depth 4, 29697 nodes, 2.06s)
 ```
 
 Scores are shown in centipawns, or as a mate distance once the search
@@ -249,7 +252,7 @@ proves one:
 $ python3 cli.py play --color both --fen "6k1/5ppp/8/8/8/8/5PPP/4R1K1 w - - 0 1"
 ...
 > go 3
-engine: e1e8  (mate in 1, depth 2, 253 nodes, 0.01s)
+engine: e1e8 Re8#  (mate in 1, depth 2, 253 nodes, 0.01s)
 ...
 FEN: 4R1k1/5ppp/8/8/8/8/5PPP/6K1 b - - 1 1
 side to move: black
@@ -268,6 +271,7 @@ This project has no visual/browser output; everything runs in the terminal.
 | `moves.py` | Pseudo-legal and legal move generation for all pieces |
 | `fen.py` | FEN parse + serialize |
 | `perft.py` | Node counting and divide |
+| `san.py` | SAN output (disambiguation, check/mate suffixes) and parsing |
 | `search.py` | Negamax alpha-beta, evaluation, quiescence |
 | `cli.py` | ASCII board, `perft` command, interactive play mode |
 | `tests/` | Perft, FEN, search and CLI tests (`unittest`) |
