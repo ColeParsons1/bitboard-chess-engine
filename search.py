@@ -11,6 +11,10 @@ from board import (
 from moves import pseudo_legal_moves
 
 MATE_SCORE = 100000
+MATE_BOUND = MATE_SCORE - 1000   # scores beyond this are mate scores
+
+# Transposition table entry flags.
+TT_EXACT, TT_LOWER, TT_UPPER = 0, 1, 2
 
 PIECE_VALUES = {PAWN: 100, KNIGHT: 320, BISHOP: 330, ROOK: 500, QUEEN: 900, KING: 0}
 
@@ -100,6 +104,23 @@ def evaluate(board):
     return score if board.side == WHITE else -score
 
 
+def _score_to_tt(score, ply):
+    """Store mate scores relative to the node, not the root."""
+    if score > MATE_BOUND:
+        return score + ply
+    if score < -MATE_BOUND:
+        return score - ply
+    return score
+
+
+def _score_from_tt(score, ply):
+    if score > MATE_BOUND:
+        return score - ply
+    if score < -MATE_BOUND:
+        return score + ply
+    return score
+
+
 class SearchResult(object):
     """Outcome of a search.  ``depth`` is the deepest iteration that
     completed; results from an iteration aborted by the time limit are
@@ -123,8 +144,14 @@ class Searcher(object):
     filtering inline (make/unmake)."""
 
     CHECK_EVERY = 1024  # nodes between clock reads
+    TT_MAX_ENTRIES = 500000
 
-    def __init__(self):
+    def __init__(self, use_tt=True):
+        self.use_tt = use_tt
+        # Zobrist key -> (depth, score, flag, best move).  Kept across
+        # searches so play mode reuses work from the previous move.
+        self.tt = {}
+        self.tt_hits = 0
         self.nodes = 0
         self.start_time = 0.0
         self.time_limit = None
@@ -140,9 +167,12 @@ class Searcher(object):
             if time.time() - self.start_time > self.time_limit:
                 self.stopped = True
 
-    def _order(self, board, moves):
-        """MVV-LVA ordering: most valuable victim, least valuable attacker."""
+    def _order(self, board, moves, first=None):
+        """MVV-LVA ordering: most valuable victim, least valuable attacker.
+        ``first`` (the transposition-table move) is searched before all."""
         def key(move):
+            if move == first:
+                return 1 << 20
             victim = board.piece_at(move.to)
             attacker = board.piece_at(move.frm)
             bonus = PIECE_VALUES[move.promotion] if move.promotion is not None else 0
@@ -161,6 +191,9 @@ class Searcher(object):
         self.time_limit = time_limit
         self.stopped = False
         self._next_check = self.CHECK_EVERY
+        self.tt_hits = 0
+        if len(self.tt) > self.TT_MAX_ENTRIES:
+            self.tt.clear()
         best_move, best_score, completed = None, -MATE_SCORE * 2, 0
         for d in range(1, depth + 1):
             score, move = self._negamax(board, d, -MATE_SCORE * 2, MATE_SCORE * 2, 0)
@@ -199,8 +232,26 @@ class Searcher(object):
         if depth == 0:
             return self._quiescence(board, alpha, beta), None
 
+        alpha_orig = alpha
+        tt_move = None
+        entry = self.tt.get(board.hash) if self.use_tt else None
+        if entry is not None:
+            e_depth, e_score, e_flag, tt_move = entry
+            if ply > 0 and e_depth >= depth:
+                score = _score_from_tt(e_score, ply)
+                if e_flag == TT_EXACT:
+                    self.tt_hits += 1
+                    return score, tt_move
+                if e_flag == TT_LOWER and score > alpha:
+                    alpha = score
+                elif e_flag == TT_UPPER and score < beta:
+                    beta = score
+                if alpha >= beta:
+                    self.tt_hits += 1
+                    return score, tt_move
+
         best, best_move = -MATE_SCORE * 2, None
-        moves = self._order(board, pseudo_legal_moves(board))
+        moves = self._order(board, pseudo_legal_moves(board), tt_move)
         any_legal = False
         for move in moves:
             board.make_move(move)
@@ -222,6 +273,14 @@ class Searcher(object):
             if board.in_check(color):
                 return -MATE_SCORE + ply, None     # checkmated
             return 0, None                          # stalemate
+        if self.use_tt and not self.stopped:
+            if best <= alpha_orig:
+                flag = TT_UPPER
+            elif best >= beta:
+                flag = TT_LOWER
+            else:
+                flag = TT_EXACT
+            self.tt[board.hash] = (depth, _score_to_tt(best, ply), flag, best_move)
         return best, best_move
 
     def _quiescence(self, board, alpha, beta):

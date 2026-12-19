@@ -40,12 +40,13 @@ reference machine (Apple Silicon, Python 3.9) the engine searches at
 | --- | --- |
 | Perft speed, start position | 197,281 nodes at depth 4 in 5.0 s = ~39,400 nodes/s with Zobrist updates (7.3 s before occupancy caching) |
 | Perft speed, kiwipete | 97,862 nodes at depth 3 in 2.1 s = ~46,800 nodes/s (was 3.4 s) |
-| Search, start position, depth 3 complete | 0.6 s (12,707 nodes) |
-| Search, start position, depth 4 complete | 9.7 s (191,250 nodes) |
-| Search in a 5 s budget (start position) | completes depth 3 (b1c3, score 50), stops at 5.04 s inside depth 4 and discards that partial iteration |
+| Search, start position, depth 3 complete | 0.05 s (1,433 nodes; 12,707 without the transposition table) |
+| Search, start position, depth 4 complete | 0.38 s (7,682 nodes; 191,250 without the table) |
+| Search, start position, depth 5 complete | 22.5 s (589,918 nodes) |
+| Search in a 5 s budget (start position) | completes depth 4 (b1c3, score 0), stops at 5.01 s inside depth 5 and discards that partial iteration |
 
 The honest statement of the bar: at ~20k nodes/s in pure Python the
-engine reaches depth 3–4 in a few-second budget. A competitive engine
+engine reaches depth 4 in a few-second budget. A competitive engine
 needs depth 6+ in the same budget; the roadmap is cut so that most
 milestones attack exactly that gap (see below).
 
@@ -72,7 +73,9 @@ positions with en-passant pins and underpromotions.
 - Perft and divide (per-root-move node counting)
 - Negamax search with alpha-beta pruning and iterative deepening
 - Material + midgame piece-square evaluation (Simplified Evaluation tables)
-- MVV-LVA capture move ordering
+- MVV-LVA capture move ordering, with the transposition-table move first
+- Transposition table (kept across moves in play mode); tests check it
+  returns the same scores as the plain search
 - Quiescence search (captures only) to dampen horizon effects
 - Mate/stalemate detection with mate-distance scores (nearest mate wins)
 - Draw rules: threefold repetition, fifty-move rule and insufficient
@@ -92,8 +95,9 @@ correctness into measurable strength:
       top-level score for the search
 - [ ] **Tactical test suite**: a standard set (WAC / mate-in-N positions)
       run as part of the unit tests, reporting puzzles-solved by depth
-- [ ] **Transposition table with Zobrist hashing** to stop re-searching
-      repeated subtrees
+- [x] **Transposition table with Zobrist hashing**: exact/lower/upper
+      bound entries, table move searched first, mate scores stored
+      relative to the node
 - [ ] **Killer moves and history heuristic** for move ordering
 - [ ] **Null-move pruning and late move reductions** — the biggest
       depth-per-second levers

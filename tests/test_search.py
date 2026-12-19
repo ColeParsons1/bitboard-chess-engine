@@ -75,5 +75,35 @@ class TestSearch(unittest.TestCase):
         self.assertEqual(result.score, full.score)
 
 
+class TestTranspositionTable(unittest.TestCase):
+    POSITIONS = [
+        "r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4",
+        "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1",
+        "rnbq1k1r/pp1Pbppp/2p5/8/2B5/8/PPP1NnPP/RNBQK2R w KQ - 1 8",
+    ]
+
+    def test_same_scores_as_plain_search(self):
+        for fen in self.POSITIONS:
+            plain = Searcher(use_tt=False).search(parse_fen(fen), 3)
+            hashed = Searcher(use_tt=True).search(parse_fen(fen), 3)
+            self.assertEqual(plain.score, hashed.score, fen)
+
+    def test_searches_fewer_nodes(self):
+        fen = "r1bq1rk1/pp2bppp/2n2n2/3p4/3P4/2NBPN2/PP3PPP/R2QK2R w KQ - 0 9"
+        plain = Searcher(use_tt=False).search(parse_fen(fen), 3)
+        hashed = Searcher(use_tt=True).search(parse_fen(fen), 3)
+        self.assertEqual(plain.score, hashed.score)
+        self.assertLess(hashed.nodes, plain.nodes * 0.6)
+
+    def test_mate_scores_survive_the_table(self):
+        board = parse_fen("7k/1R6/8/8/8/8/R7/6K1 w - - 0 1")
+        searcher = Searcher()
+        first = searcher.search(board, 4)
+        again = searcher.search(board, 4)   # answered partly from the table
+        self.assertEqual(first.move.uci(), "a2a8")
+        self.assertEqual(again.move.uci(), "a2a8")
+        self.assertEqual(again.score, MATE_SCORE - 1)
+
+
 if __name__ == "__main__":
     unittest.main()
