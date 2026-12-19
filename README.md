@@ -87,7 +87,7 @@ positions with en-passant pins and underpromotions.
 - ASCII board rendering and an interactive play mode against the engine,
   with undo and PGN export
 - CLI: `board`, `perft`, `eval`, `search` (per-depth principal variation),
-  `play` (fixed depth or `--time` per move)
+  `play` (fixed depth or `--time` per move), `uci`
 
 ## Roadmap
 
@@ -112,8 +112,9 @@ correctness into measurable strength:
       ctypes for the hot move-generation path (bar: keep 100% perft
       agreement with the Python tables)
 - [ ] Endgame-specific evaluation (king activity, pawn race)
-- [ ] UCI protocol for use with chess GUIs (unlocks rating on public
-      ladders, which is a strength measurement, not just a feature)
+- [x] UCI protocol for use with chess GUIs (`cli.py uci`)
+- [ ] Rating on a public ladder through the UCI front end (a strength
+      measurement, not just a feature)
 
 ## Requirements
 
@@ -312,6 +313,21 @@ side to move: black
 checkmate.
 ```
 
+Run as a UCI engine (for chess GUIs such as Cute Chess or Arena, or match
+runners): point the GUI at `python3 /path/to/cli.py uci`. Supported
+commands are `uci`, `isready`, `ucinewgame`, `position startpos|fen ...
+[moves ...]`, `go depth N | movetime MS | wtime/btime/winc/binc/movestogo`
+and `quit`:
+
+```
+$ printf 'uci\nposition startpos moves e2e4\ngo movetime 1000\nquit\n' | python3 cli.py uci
+id name bitboard-chess-engine
+id author Cole Parsons
+uciok
+info depth 4 score cp 25 nodes 12289 time 1050 pv b8c6 b1c3 g8f6 g1f3 a8b8
+bestmove b8c6
+```
+
 Perft is also available standalone: `python3 perft.py 3 --divide`.
 
 This project has no visual/browser output; everything runs in the terminal.
@@ -327,7 +343,8 @@ This project has no visual/browser output; everything runs in the terminal.
 | `san.py` | SAN output (disambiguation, check/mate suffixes) and parsing |
 | `pgn.py` | PGN export with result detection and 80-column movetext |
 | `search.py` | Negamax alpha-beta, evaluation, quiescence |
-| `cli.py` | ASCII board, `perft` command, interactive play mode |
+| `uci.py` | UCI protocol loop and clock-based time allocation |
+| `cli.py` | ASCII board, `perft`, `search`, `uci` and interactive play |
 | `tests/` | Perft, FEN, search and CLI tests (`unittest`) |
 
 ## License

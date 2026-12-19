@@ -240,6 +240,8 @@ def main(argv=None):
     p_search.add_argument('--time', type=_seconds_arg, default=None,
                           help='seconds to think')
 
+    sub.add_parser('uci', help='speak the UCI protocol on stdin/stdout')
+
     p_board = sub.add_parser('board', help='print the ASCII board')
     p_board.add_argument('--fen', default=START_FEN, type=_fen_arg)
 
@@ -267,6 +269,9 @@ def main(argv=None):
         if depth is None:
             depth = 64 if args.time is not None else 4
         play(args.fen, color, depth, args.time, args.pgn)
+    elif args.command == 'uci':
+        import uci
+        uci.main()
     elif args.command == 'search':
         board = parse_fen(args.fen)
         if not legal_moves(board):
