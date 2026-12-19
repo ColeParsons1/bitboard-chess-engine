@@ -101,6 +101,10 @@ def evaluate(board):
 
 
 class SearchResult(object):
+    """Outcome of a search.  ``depth`` is the deepest iteration that
+    completed; results from an iteration aborted by the time limit are
+    discarded because their scores are unreliable."""
+
     def __init__(self, move, score, depth, nodes, elapsed):
         self.move = move
         self.score = score
@@ -118,15 +122,23 @@ class Searcher(object):
     """Alpha-beta negamax searcher over pseudo-legal moves with legality
     filtering inline (make/unmake)."""
 
+    CHECK_EVERY = 1024  # nodes between clock reads
+
     def __init__(self):
         self.nodes = 0
         self.start_time = 0.0
         self.time_limit = None
+        self.stopped = False
+        self._next_check = self.CHECK_EVERY
 
-    def _time_up(self):
-        return (self.time_limit is not None and
-                (self.nodes & 1023) == 0 and
-                time.time() - self.start_time > self.time_limit)
+    def _tick(self):
+        """Count a node and raise the stop flag once the time budget is
+        spent.  The clock is read every CHECK_EVERY nodes."""
+        self.nodes += 1
+        if self.time_limit is not None and self.nodes >= self._next_check:
+            self._next_check = self.nodes + self.CHECK_EVERY
+            if time.time() - self.start_time > self.time_limit:
+                self.stopped = True
 
     def _order(self, board, moves):
         """MVV-LVA ordering: most valuable victim, least valuable attacker."""
@@ -144,20 +156,27 @@ class Searcher(object):
         self.nodes = 0
         self.start_time = time.time()
         self.time_limit = time_limit
-        best_move, best_score = None, -MATE_SCORE * 2
+        self.stopped = False
+        self._next_check = self.CHECK_EVERY
+        best_move, best_score, completed = None, -MATE_SCORE * 2, 0
         for d in range(1, depth + 1):
             score, move = self._negamax(board, d, -MATE_SCORE * 2, MATE_SCORE * 2)
+            if self.stopped:
+                # An aborted iteration only searched part of the tree; keep
+                # it only if no iteration finished at all.
+                if best_move is None and move is not None:
+                    best_move, best_score = move, score
+                break
+            completed = d
             if move is not None:
                 best_move, best_score = move, score
             if abs(score) > MATE_SCORE - 1000:
                 break
-            if self._time_up():
-                break
-        return SearchResult(best_move, best_score, depth, self.nodes,
+        return SearchResult(best_move, best_score, completed, self.nodes,
                             time.time() - self.start_time)
 
     def _negamax(self, board, depth, alpha, beta):
-        self.nodes += 1
+        self._tick()
         color = board.side
         if depth == 0:
             return self._quiescence(board, alpha, beta), None
@@ -178,9 +197,7 @@ class Searcher(object):
                 best, best_move = score, move
             if best > alpha:
                 alpha = best
-            if alpha >= beta:
-                break
-            if self._time_up():
+            if alpha >= beta or self.stopped:
                 break
 
         if not any_legal:
@@ -190,7 +207,7 @@ class Searcher(object):
         return best, best_move
 
     def _quiescence(self, board, alpha, beta):
-        self.nodes += 1
+        self._tick()
         stand_pat = evaluate(board)
         if stand_pat >= beta:
             return beta
@@ -207,6 +224,8 @@ class Searcher(object):
                 continue
             score = -self._quiescence(board, -beta, -alpha)
             board.unmake_move()
+            if self.stopped:
+                return alpha
             if score >= beta:
                 return beta
             if score > alpha:

@@ -42,7 +42,7 @@ reference machine (Apple Silicon, Python 3.9) the engine searches at
 | Perft speed, kiwipete | 97,862 nodes at depth 3 in 3.0 s = ~32,900 nodes/s |
 | Search, start position, depth 3 complete | 0.8 s (11,937 nodes) |
 | Search, start position, depth 4 complete | 12.2 s (178,537 nodes) |
-| Search in a 5 s budget (start position) | completes depth 3, aborts depth 4 mid-iteration via its node-count time check |
+| Search in a 5 s budget (start position) | completes depth 3 (b1c3, score 50), stops at 5.03 s inside depth 4 and discards that partial iteration |
 
 The honest statement of the bar: at ~15k nodes/s in pure Python the
 engine reaches depth 3–4 in a few-second budget. A competitive engine

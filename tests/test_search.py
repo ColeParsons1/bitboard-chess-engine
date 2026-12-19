@@ -41,6 +41,18 @@ class TestSearch(unittest.TestCase):
         board = parse_fen("4k3/8/8/8/8/8/8/4K2R w - - 0 1")
         self.assertGreater(evaluate(board), 400)  # extra rook for white
 
+    def test_time_limit_keeps_last_completed_iteration(self):
+        # A search cut short by its time budget must return the move of the
+        # deepest finished iteration, not a half-searched one.
+        board = parse_fen("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1")
+        result = Searcher().search(board, 6, time_limit=0.5)
+        self.assertGreaterEqual(result.depth, 1)
+        self.assertLess(result.depth, 6)
+        self.assertLess(result.elapsed, 2.0)
+        full = Searcher().search(board, result.depth)
+        self.assertEqual(result.move, full.move)
+        self.assertEqual(result.score, full.score)
+
 
 if __name__ == "__main__":
     unittest.main()
