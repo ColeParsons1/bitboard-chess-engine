@@ -91,6 +91,21 @@ ORTHO_RAYS = [[p for df, dr, p in RAYS[s] if df == 0 or dr == 0] for s in range(
 DIAG_RAYS = [[p for df, dr, p in RAYS[s] if df != 0 and dr != 0] for s in range(64)]
 
 
+# Zobrist keys, generated from a fixed seed so hashes are reproducible.
+def _zobrist_keys():
+    import random
+    rng = random.Random(0x5EED)
+    pieces = [[[rng.getrandbits(64) for _ in range(64)] for _ in range(6)]
+              for _ in range(2)]
+    castling = [rng.getrandbits(64) for _ in range(16)]
+    ep_file = [rng.getrandbits(64) for _ in range(8)]
+    side = rng.getrandbits(64)
+    return pieces, castling, ep_file, side
+
+
+Z_PIECE, Z_CASTLE, Z_EP, Z_SIDE = _zobrist_keys()
+
+
 def sq_name(square):
     """Return algebraic square name, e.g. 0 -> 'a1'."""
     return chr(ord('a') + square % 8) + str(square // 8 + 1)
@@ -153,6 +168,8 @@ class Board(object):
         self.halfmove = 0
         self.fullmove = 1
         self._undo = []
+        self.hash = 0          # Zobrist key; see compute_hash()
+        self.history = []      # hashes of earlier positions, oldest first
 
     # -- basic queries -------------------------------------------------------
 
@@ -174,6 +191,32 @@ class Board(object):
     def all_occupied(self):
         return self.occupied(WHITE) | self.occupied(BLACK)
 
+    def _ep_key(self, ep, side):
+        """Zobrist contribution of an en-passant square: only counted when a
+        pawn of ``side`` could actually capture there, so positions that
+        differ only by an unusable ep square hash identically."""
+        if ep is not None and (self.pieces[side][PAWN] &
+                               PAWN_MASKS[BLACK if side == WHITE else WHITE][ep]):
+            return Z_EP[ep % 8]
+        return 0
+
+    def compute_hash(self):
+        """Recompute the Zobrist key from scratch (used after FEN parsing and
+        to verify the incremental updates)."""
+        h = 0
+        for color in (WHITE, BLACK):
+            for pt in range(6):
+                bb = self.pieces[color][pt]
+                while bb:
+                    s = (bb & -bb).bit_length() - 1
+                    bb &= bb - 1
+                    h ^= Z_PIECE[color][pt][s]
+        h ^= Z_CASTLE[self.castling]
+        h ^= self._ep_key(self.ep, self.side)
+        if self.side == BLACK:
+            h ^= Z_SIDE
+        return h
+
     def king_square(self, color):
         return lsb(self.pieces[color][KING])
 
@@ -187,21 +230,28 @@ class Board(object):
         frm_bb, to_bb = 1 << frm, 1 << to
 
         captured = self.piece_at(to)
-        self._undo.append((move, captured, self.castling, self.ep, self.halfmove))
+        self._undo.append((move, captured, self.castling, self.ep,
+                           self.halfmove, self.hash))
+        self.history.append(self.hash)
+        h = self.hash ^ self._ep_key(self.ep, us) ^ Z_CASTLE[self.castling] ^ Z_SIDE
 
         pt = self.piece_at(frm)[1]
         self.pieces[us][pt] &= ~frm_bb
+        h ^= Z_PIECE[us][pt][frm]
 
         # Clear any captured piece (en passant clears a different square).
         if move.flag == EN_PASSANT:
             cap_sq = to - 8 if us == WHITE else to + 8
             self.pieces[them][PAWN] &= ~(1 << cap_sq)
+            h ^= Z_PIECE[them][PAWN][cap_sq]
         elif captured is not None:
             self.pieces[captured[0]][captured[1]] &= ~to_bb
+            h ^= Z_PIECE[captured[0]][captured[1]][to]
 
         # Place the moving piece (promoted piece if applicable).
         placed = move.promotion if move.promotion is not None else pt
         self.pieces[us][placed] |= to_bb
+        h ^= Z_PIECE[us][placed][to]
 
         # Castling also moves the rook.
         if move.flag == CASTLE_K:
@@ -209,11 +259,13 @@ class Board(object):
             rook_bb = 1 << (rank * 8 + 7)
             self.pieces[us][ROOK] &= ~rook_bb
             self.pieces[us][ROOK] |= 1 << (rank * 8 + 5)
+            h ^= Z_PIECE[us][ROOK][rank * 8 + 7] ^ Z_PIECE[us][ROOK][rank * 8 + 5]
         elif move.flag == CASTLE_Q:
             rank = 0 if us == WHITE else 7
             rook_bb = 1 << (rank * 8)
             self.pieces[us][ROOK] &= ~rook_bb
             self.pieces[us][ROOK] |= 1 << (rank * 8 + 3)
+            h ^= Z_PIECE[us][ROOK][rank * 8] ^ Z_PIECE[us][ROOK][rank * 8 + 3]
 
         # Castling rights bookkeeping.
         c = self.castling
@@ -246,10 +298,13 @@ class Board(object):
         if us == BLACK:
             self.fullmove += 1
         self.side = them
+        self.hash = h ^ Z_CASTLE[self.castling] ^ self._ep_key(self.ep, them)
 
     def unmake_move(self):
         """Revert the most recent ``make_move``."""
-        move, captured, self.castling, self.ep, self.halfmove = self._undo.pop()
+        (move, captured, self.castling, self.ep, self.halfmove,
+         self.hash) = self._undo.pop()
+        self.history.pop()
         them = self.side                # side that just moved
         us = WHITE if them == BLACK else BLACK
         self.side = us
@@ -346,4 +401,6 @@ class Board(object):
         b.ep = self.ep
         b.halfmove = self.halfmove
         b.fullmove = self.fullmove
+        b.hash = self.hash
+        b.history = list(self.history)
         return b

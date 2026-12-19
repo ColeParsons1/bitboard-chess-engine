@@ -38,7 +38,7 @@ reference machine (Apple Silicon, Python 3.9) the engine searches at
 
 | Measurement (last run) | Result |
 | --- | --- |
-| Perft speed, start position | 197,281 nodes at depth 4 in 4.4 s = ~44,900 nodes/s (was 7.3 s before occupancy caching) |
+| Perft speed, start position | 197,281 nodes at depth 4 in 5.0 s = ~39,400 nodes/s with Zobrist updates (7.3 s before occupancy caching) |
 | Perft speed, kiwipete | 97,862 nodes at depth 3 in 2.1 s = ~46,800 nodes/s (was 3.4 s) |
 | Search, start position, depth 3 complete | 0.6 s (12,707 nodes) |
 | Search, start position, depth 4 complete | 9.7 s (191,250 nodes) |
@@ -66,6 +66,8 @@ positions with en-passant pins and underpromotions.
 - Full legal move generation: all pieces, castling (with through-check
   tests), en passant, promotions and underpromotions
 - Make/unmake with a complete undo stack (no board copying)
+- Incremental 64-bit Zobrist hashing (fixed seed, ep square counted only
+  when a capture is possible) plus a history of earlier position keys
 - FEN parsing and serialization with round-trip tests
 - Perft and divide (per-root-move node counting)
 - Negamax search with alpha-beta pruning and iterative deepening

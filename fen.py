@@ -88,6 +88,7 @@ def parse_fen(fen):
         raise ValueError("too many FEN fields: %r" % fen)
 
     _validate(board)
+    board.hash = board.compute_hash()
     return board
 
 
