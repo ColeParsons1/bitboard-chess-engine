@@ -21,6 +21,28 @@ WELCOME = """Commands:
 """
 
 
+def _fen_arg(text):
+    """argparse type: parse and validate a FEN, so errors are reported as
+    clean usage errors rather than tracebacks."""
+    try:
+        parse_fen(text)
+    except (ValueError, IndexError) as exc:
+        raise argparse.ArgumentTypeError("invalid FEN: %s" % exc)
+    return text
+
+
+def _depth_arg(minimum):
+    def parse(text):
+        try:
+            value = int(text)
+        except ValueError:
+            raise argparse.ArgumentTypeError("depth must be an integer: %r" % text)
+        if value < minimum:
+            raise argparse.ArgumentTypeError("depth must be >= %d" % minimum)
+        return value
+    return parse
+
+
 def parse_move_uci(board, uci):
     """Find the legal move matching a UCI string like 'e2e4' or 'e7e8q'."""
     uci = uci.strip().lower()
@@ -78,7 +100,14 @@ def play(fen=START_FEN, human_color=WHITE, depth=4):
         elif cmd == 'moves':
             print(' '.join(sorted(m.uci() for m in legal_moves(board))))
         elif cmd == 'go':
-            d = int(line.split()[1]) if len(line.split()) > 1 else depth
+            parts = line.split()
+            try:
+                d = int(parts[1]) if len(parts) > 1 else depth
+            except ValueError:
+                d = 0
+            if d < 1:
+                print("usage: go [depth], depth a positive integer")
+                continue
             _engine_move(board, searcher, d)
         else:
             move = parse_move_uci(board, line)
@@ -94,28 +123,30 @@ def main(argv=None):
     sub = parser.add_subparsers(dest='command')
 
     p_perft = sub.add_parser('perft', help='count legal move paths')
-    p_perft.add_argument('depth', type=int)
-    p_perft.add_argument('--fen', default=START_FEN)
+    p_perft.add_argument('depth', type=_depth_arg(0))
+    p_perft.add_argument('--fen', default=START_FEN, type=_fen_arg)
     p_perft.add_argument('--divide', action='store_true',
                         help='print per-root-move node counts')
 
     p_play = sub.add_parser('play', help='play against the engine')
-    p_play.add_argument('--fen', default=START_FEN)
+    p_play.add_argument('--fen', default=START_FEN, type=_fen_arg)
     p_play.add_argument('--color', default='white',
                         choices=['white', 'black', 'both'],
                         help="side you play; 'both' = engine moves only on 'go'")
-    p_play.add_argument('--depth', type=int, default=4)
+    p_play.add_argument('--depth', type=_depth_arg(1), default=4)
 
     p_board = sub.add_parser('board', help='print the ASCII board')
-    p_board.add_argument('--fen', default=START_FEN)
+    p_board.add_argument('--fen', default=START_FEN, type=_fen_arg)
 
     p_eval = sub.add_parser('eval', help='static evaluation of a position')
-    p_eval.add_argument('--fen', default=START_FEN)
+    p_eval.add_argument('--fen', default=START_FEN, type=_fen_arg)
 
     args = parser.parse_args(argv)
 
     if args.command == 'perft':
         board = parse_fen(args.fen)
+        if args.divide and args.depth < 1:
+            parser.error("--divide needs depth >= 1")
         if args.divide:
             from perft import perft_divide
             total = 0

@@ -2,7 +2,7 @@
 
 import io
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stdout, redirect_stderr
 from unittest import mock
 
 import cli
@@ -52,6 +52,35 @@ class TestCli(unittest.TestCase):
         with mock.patch("builtins.input", lambda prompt="": next(inputs)):
             out = self.run_cli(["play", "--color", "both"])
         self.assertEqual(out.count("engine:"), 1)
+
+    def run_cli_error(self, argv):
+        err = io.StringIO()
+        with redirect_stderr(err), self.assertRaises(SystemExit) as ctx:
+            cli.main(argv)
+        self.assertEqual(ctx.exception.code, 2)
+        return err.getvalue()
+
+    def test_bad_fen_is_usage_error(self):
+        err = self.run_cli_error(["board", "--fen", "8/8/8/8/8/8/8/8 w - - 0 1"])
+        self.assertIn("invalid FEN", err)
+        self.assertIn("king", err)
+
+    def test_negative_perft_depth_rejected(self):
+        self.assertIn("depth must be >= 0", self.run_cli_error(["perft", "-1"]))
+        self.assertIn("--divide needs depth >= 1",
+                      self.run_cli_error(["perft", "0", "--divide"]))
+
+    def test_perft_function_rejects_negative_depth(self):
+        from perft import perft
+        with self.assertRaises(ValueError):
+            perft(parse_fen(START_FEN), -1)
+
+    def test_go_with_bad_depth_does_not_crash(self):
+        inputs = iter(["go x", "go 0", "quit"])
+        with mock.patch("builtins.input", lambda prompt="": next(inputs)):
+            out = self.run_cli(["play", "--color", "both"])
+        self.assertEqual(out.count("usage: go [depth]"), 2)
+        self.assertEqual(out.count("engine:"), 0)
 
     def test_play_detects_checkmate(self):
         # Fool's mate final position: white is checkmated.

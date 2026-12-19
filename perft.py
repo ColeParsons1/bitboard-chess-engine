@@ -9,6 +9,8 @@ from moves import legal_moves
 
 def perft(board, depth):
     """Count leaf nodes of the legal move tree to ``depth``."""
+    if depth < 0:
+        raise ValueError("perft depth must be >= 0, got %d" % depth)
     if depth == 0:
         return 1
     nodes = 0
@@ -24,6 +26,8 @@ def perft(board, depth):
 
 def perft_divide(board, depth):
     """Per-root-move node counts (divide), returned as {uci: count}."""
+    if depth < 1:
+        raise ValueError("divide depth must be >= 1, got %d" % depth)
     result = {}
     for move in legal_moves(board):
         if depth == 1:
