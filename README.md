@@ -207,7 +207,7 @@ Play a game against the engine. Type moves in UCI (`e2e4`, `e7e8q`) or
 SAN (`e4`, `Nf3`, `O-O`, `exd5`); the engine prints both forms and
 replies automatically. `--color black` lets the engine open, `--color both`
 is analysis mode where the engine only moves when you type `go [depth]`.
-Other commands: `moves`, `board`, `fen`, `new`, `quit`.
+Other commands: `moves`, `undo` (takes back your move and the engine reply), `board`, `fen`, `new`, `quit`.
 
 ```
 $ python3 cli.py play --depth 3

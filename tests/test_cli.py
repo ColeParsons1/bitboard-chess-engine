@@ -41,6 +41,22 @@ class TestCli(unittest.TestCase):
         self.assertNotIn("illegal move", out)
         self.assertIn("FEN: rnbqkbnr/ppp1pppp/8/3p4/8/5N2/PPPPPPPP/RNBQKB1R w KQkq d6 0 2", out)
 
+    def test_undo_takes_back_engine_reply(self):
+        inputs = iter(["e2e4", "undo", "undo", "quit"])
+        with mock.patch("builtins.input", lambda prompt="": next(inputs)):
+            out = self.run_cli(["play", "--depth", "1"])
+        self.assertEqual(out.count("engine:"), 1)
+        # After the undo the start position is shown again, white to move.
+        tail = out.split("engine:")[1]
+        self.assertIn("FEN: " + START_FEN, tail)
+        self.assertIn("nothing to undo", tail)
+
+    def test_undo_single_ply_in_analysis_mode(self):
+        inputs = iter(["e2e4", "e7e5", "undo", "quit"])
+        with mock.patch("builtins.input", lambda prompt="": next(inputs)):
+            out = self.run_cli(["play", "--color", "both"])
+        self.assertTrue(out.rstrip().endswith("side to move: black"))
+
     def test_play_mode_scripted(self):
         inputs = iter(["e2e4", "zz99", "quit"])
         with mock.patch("builtins.input", lambda prompt="": next(inputs)):

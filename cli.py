@@ -15,6 +15,7 @@ WELCOME = """Commands:
   e2e4 / Nf3   play a move in UCI (promotion e7e8q) or SAN
   go [d]       engine plays a move for the side to move (depth d)
   moves        list legal moves
+  undo         take back the last move (and the engine's reply)
   board        redraw the board
   fen          print the FEN
   new          reset to the start position
@@ -118,6 +119,16 @@ def play(fen=START_FEN, human_color=WHITE, depth=4, time_limit=None):
             return
         elif cmd == 'new':
             board = parse_fen(START_FEN)
+        elif cmd == 'undo':
+            if not board._undo:
+                print("nothing to undo")
+                continue
+            board.unmake_move()
+            # Against the engine, also take back its reply so it is the
+            # human's turn again.
+            if (human_color is not None and board.side != human_color
+                    and board._undo):
+                board.unmake_move()
         elif cmd == 'board':
             continue
         elif cmd == 'fen':
