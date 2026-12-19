@@ -28,9 +28,10 @@ python3 -m unittest discover -s tests -v
   prefers a free queen, only returns legal moves, and that evaluation
   signs are from the side to move's perspective. It finds Qxf7# in a
   live Italian-game position at depth 3.
-- **Playing strength today**: there is no self-play Elo ladder in the repo
-  yet — that is the roadmap's headline item. What is measured now is
-  search throughput and depth-in-budget (below).
+- **Playing strength today**: `cli.py match` plays paired-opening
+  engine-vs-engine matches. Depth 3 scored +6 =2 -0 (87.5%, about +338
+  Elo) against depth 1 over 8 games; several wins came only by material
+  adjudication, so converting won endgames is the clear weak spot.
 
 **Scale it must handle**: full games at several seconds per move. On the
 reference machine (Apple Silicon, Python 3.9) the engine searches at
@@ -87,17 +88,17 @@ positions with en-passant pins and underpromotions.
 - ASCII board rendering and an interactive play mode against the engine,
   with undo and PGN export
 - CLI: `board`, `perft`, `eval`, `search` (per-depth principal variation),
-  `play` (fixed depth or `--time` per move), `uci`
+  `play` (fixed depth or `--time` per move), `uci`, `match`
 
 ## Roadmap
 
 Most of the remaining work attacks the hard problem — turning perft-exact
 correctness into measurable strength:
 
-- [ ] **Self-play Elo ladder**: gauntlet of engine-vs-engine matches at
-      fixed node budgets (e.g. this engine at 2 s vs 0.5 s per move),
-      so every search change lands with a win-rate delta — the missing
-      top-level score for the search
+- [x] **Self-play match harness** (`cli.py match`): paired openings,
+      W/D/L, score and Elo difference for depth or time budgets
+- [ ] **Self-play Elo ladder**: run the harness on every search change
+      against the previous commit so each lands with a win-rate delta
 - [ ] **Tactical test suite**: a standard set (WAC / mate-in-N positions)
       run as part of the unit tests, reporting puzzles-solved by depth
 - [x] **Transposition table with Zobrist hashing**: exact/lower/upper
@@ -313,6 +314,26 @@ side to move: black
 checkmate.
 ```
 
+Play an engine-vs-engine match. Every opening is played twice with
+colors swapped; games past `--max-plies` are adjudicated on material
+(a 300 cp lead wins) or as draws. `--time-a/--time-b` switch either
+side to a clock:
+
+```
+$ python3 cli.py match --depth-a 3 --depth-b 1 --openings 4 --max-plies 100
+game  1: A(d3) vs B(d1)  1-0  (material adjudication, 100 plies)
+game  2: B(d1) vs A(d3)  0-1  (checkmate, 45 plies)
+game  3: A(d3) vs B(d1)  1-0  (material adjudication, 100 plies)
+game  4: B(d1) vs A(d3)  1/2-1/2  (adjudicated draw, 100 plies)
+game  5: A(d3) vs B(d1)  1-0  (material adjudication, 100 plies)
+game  6: B(d1) vs A(d3)  1/2-1/2  (threefold repetition, 29 plies)
+game  7: A(d3) vs B(d1)  1-0  (checkmate, 64 plies)
+game  8: B(d1) vs A(d3)  0-1  (checkmate, 67 plies)
+A(d3) vs B(d1): +6 =2 -0  score 87.5%  Elo +338
+```
+
+(about two minutes on an M-series Mac)
+
 Run as a UCI engine (for chess GUIs such as Cute Chess or Arena, or match
 runners): point the GUI at `python3 /path/to/cli.py uci`. Supported
 commands are `uci`, `isready`, `ucinewgame`, `position startpos|fen ...
@@ -344,6 +365,7 @@ This project has no visual/browser output; everything runs in the terminal.
 | `pgn.py` | PGN export with result detection and 80-column movetext |
 | `search.py` | Negamax alpha-beta, evaluation, quiescence |
 | `uci.py` | UCI protocol loop and clock-based time allocation |
+| `match.py` | Engine-vs-engine matches, adjudication, Elo difference |
 | `cli.py` | ASCII board, `perft`, `search`, `uci` and interactive play |
 | `tests/` | Perft, FEN, search and CLI tests (`unittest`) |
 

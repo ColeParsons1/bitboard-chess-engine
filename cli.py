@@ -242,6 +242,16 @@ def main(argv=None):
 
     sub.add_parser('uci', help='speak the UCI protocol on stdin/stdout')
 
+    p_match = sub.add_parser('match', help='engine-vs-engine match (A vs B)')
+    p_match.add_argument('--depth-a', type=_depth_arg(1), default=3)
+    p_match.add_argument('--depth-b', type=_depth_arg(1), default=2)
+    p_match.add_argument('--time-a', type=_seconds_arg, default=None)
+    p_match.add_argument('--time-b', type=_seconds_arg, default=None)
+    p_match.add_argument('--openings', type=_depth_arg(1), default=4,
+                         help='number of openings (each played with both colors)')
+    p_match.add_argument('--max-plies', type=_depth_arg(1), default=120,
+                         help='adjudicate a draw after this many plies')
+
     p_board = sub.add_parser('board', help='print the ASCII board')
     p_board.add_argument('--fen', default=START_FEN, type=_fen_arg)
 
@@ -269,6 +279,15 @@ def main(argv=None):
         if depth is None:
             depth = 64 if args.time is not None else 4
         play(args.fen, color, depth, args.time, args.pgn)
+    elif args.command == 'match':
+        from match import EngineConfig, OPENINGS, run_match
+        if args.openings > len(OPENINGS):
+            parser.error("--openings must be <= %d" % len(OPENINGS))
+        a = EngineConfig("A", args.depth_a, args.time_a)
+        b = EngineConfig("B", args.depth_b, args.time_b)
+        r = run_match(a, b, OPENINGS[:args.openings], args.max_plies, log=print)
+        print("%s vs %s: +%d =%d -%d  score %.1f%%  Elo %+.0f" % (
+            a, b, r["wins"], r["draws"], r["losses"], 100 * r["score"], r["elo"]))
     elif args.command == 'uci':
         import uci
         uci.main()
