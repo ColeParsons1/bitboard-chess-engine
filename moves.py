@@ -12,8 +12,7 @@ from board import (
 )
 
 
-def _pawn_moves(board, color, square, moves):
-    us_bb = board.occupied(color)
+def _pawn_moves(color, square, them, occ, ep, moves):
     rank = square // 8
     if color == WHITE:
         one = square + 8
@@ -24,7 +23,7 @@ def _pawn_moves(board, color, square, moves):
         promo_rank = rank == 1
         start_rank = rank == 6
 
-    if not (us_bb >> one) & 1 and not (board.occupied(BLACK if color == WHITE else WHITE) >> one) & 1:
+    if not (occ >> one) & 1:
         if promo_rank:
             for promo in (QUEEN, ROOK, BISHOP, KNIGHT):
                 moves.append(Move(square, one, promotion=promo))
@@ -32,10 +31,9 @@ def _pawn_moves(board, color, square, moves):
             moves.append(Move(square, one))
             if start_rank:
                 two = one + 8 if color == WHITE else one - 8
-                if not (board.all_occupied() >> two) & 1:
+                if not (occ >> two) & 1:
                     moves.append(Move(square, two, flag=DOUBLE_PAWN))
 
-    them = board.occupied(BLACK if color == WHITE else WHITE)
     for to in PAWN_ATTACKS[color][square]:
         if (them >> to) & 1:
             if promo_rank:
@@ -43,32 +41,27 @@ def _pawn_moves(board, color, square, moves):
                     moves.append(Move(square, to, promotion=promo))
             else:
                 moves.append(Move(square, to))
-        elif board.ep is not None and to == board.ep:
+        elif to == ep:
             moves.append(Move(square, to, flag=EN_PASSANT))
 
 
-def _knight_and_king_moves(board, color, square, piece_table, moves):
-    us = board.occupied(color)
+def _jump_moves(square, piece_table, us, moves):
     for to in piece_table[square]:
         if not (us >> to) & 1:
             moves.append(Move(square, to))
 
 
-def _slider_moves(board, color, square, moves, diagonal, orthogonal):
-    us = board.occupied(color)
+def _slider_moves(square, us, occ, moves, diagonal, orthogonal):
     for df, dr, path in RAYS[square]:
         is_diag = df != 0 and dr != 0
-        if is_diag and not diagonal:
-            continue
-        if not is_diag and not orthogonal:
-            continue
-        for to in path:
-            bit = 1 << to
-            if us & bit:
-                break
-            moves.append(Move(square, to))
-            if board.all_occupied() & bit:
-                break
+        if (diagonal if is_diag else orthogonal):
+            for to in path:
+                bit = 1 << to
+                if us & bit:
+                    break
+                moves.append(Move(square, to))
+                if occ & bit:
+                    break
 
 
 def pseudo_legal_moves(board):
@@ -76,31 +69,35 @@ def pseudo_legal_moves(board):
     color = board.side
     moves = []
     own = board.pieces[color]
+    us = board.occupied(color)
+    them = board.occupied(BLACK if color == WHITE else WHITE)
+    occ = us | them
+    ep = board.ep
 
     pawns = own[PAWN]
     while pawns:
         s = lsb(pawns)
         pawns &= pawns - 1
-        _pawn_moves(board, color, s, moves)
+        _pawn_moves(color, s, them, occ, ep, moves)
 
     knights = own[KNIGHT]
     while knights:
         s = lsb(knights)
         knights &= knights - 1
-        _knight_and_king_moves(board, color, s, KNIGHT_MOVES, moves)
+        _jump_moves(s, KNIGHT_MOVES, us, moves)
 
     king = own[KING]
     if king:
-        _knight_and_king_moves(board, color, lsb(king), KING_MOVES, moves)
+        _jump_moves(lsb(king), KING_MOVES, us, moves)
 
     for pt in (BISHOP, ROOK, QUEEN):
         bb = own[pt]
         while bb:
             s = lsb(bb)
             bb &= bb - 1
-            _slider_moves(board, color, s, moves,
-                          diagonal=pt in (BISHOP, QUEEN),
-                          orthogonal=pt in (ROOK, QUEEN))
+            _slider_moves(s, us, occ, moves,
+                          diagonal=pt != ROOK,
+                          orthogonal=pt != BISHOP)
 
     _castling_moves(board, color, moves)
     return moves

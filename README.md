@@ -34,17 +34,17 @@ python3 -m unittest discover -s tests -v
 
 **Scale it must handle**: full games at several seconds per move. On the
 reference machine (Apple Silicon, Python 3.9) the engine searches at
-~15,000 nodes/s (with quiescence and make/unmake, no board copying):
+~20,000 nodes/s (with quiescence and make/unmake, no board copying):
 
 | Measurement (last run) | Result |
 | --- | --- |
-| Perft speed, start position | 197,281 nodes at depth 4 in 6.8 s = ~28,900 nodes/s |
-| Perft speed, kiwipete | 97,862 nodes at depth 3 in 3.0 s = ~32,900 nodes/s |
-| Search, start position, depth 3 complete | 0.8 s (11,937 nodes) |
-| Search, start position, depth 4 complete | 12.2 s (178,537 nodes) |
-| Search in a 5 s budget (start position) | completes depth 3 (b1c3, score 50), stops at 5.03 s inside depth 4 and discards that partial iteration |
+| Perft speed, start position | 197,281 nodes at depth 4 in 4.4 s = ~44,900 nodes/s (was 7.3 s before occupancy caching) |
+| Perft speed, kiwipete | 97,862 nodes at depth 3 in 2.1 s = ~46,800 nodes/s (was 3.4 s) |
+| Search, start position, depth 3 complete | 0.6 s (12,707 nodes) |
+| Search, start position, depth 4 complete | 9.7 s (191,250 nodes) |
+| Search in a 5 s budget (start position) | completes depth 3 (b1c3, score 50), stops at 5.04 s inside depth 4 and discards that partial iteration |
 
-The honest statement of the bar: at ~15k nodes/s in pure Python the
+The honest statement of the bar: at ~20k nodes/s in pure Python the
 engine reaches depth 3–4 in a few-second budget. A competitive engine
 needs depth 6+ in the same budget; the roadmap is cut so that most
 milestones attack exactly that gap (see below).
@@ -154,7 +154,7 @@ $ python3 cli.py perft 3 --fen "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPP
 97862
 ```
 
-(`perft 4` from the start position takes about 6 seconds on an M-series Mac.)
+(`perft 4` from the start position takes about 4.5 seconds on an M-series Mac.)
 
 Per-root-move divide breakdown:
 

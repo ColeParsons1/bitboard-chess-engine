@@ -81,6 +81,16 @@ for _s in range(64):
                                if 0 <= nf < 8 and _r - 1 >= 0])
 
 
+# The same tables as bitmasks, for fast attack tests.
+KNIGHT_MASKS = [sum(1 << t for t in KNIGHT_MOVES[s]) for s in range(64)]
+KING_MASKS = [sum(1 << t for t in KING_MOVES[s]) for s in range(64)]
+PAWN_MASKS = {c: [sum(1 << t for t in PAWN_ATTACKS[c][s]) for s in range(64)]
+              for c in (WHITE, BLACK)}
+# Rays split by kind: ORTHO_RAYS / DIAG_RAYS[square] = list of square lists.
+ORTHO_RAYS = [[p for df, dr, p in RAYS[s] if df == 0 or dr == 0] for s in range(64)]
+DIAG_RAYS = [[p for df, dr, p in RAYS[s] if df != 0 and dr != 0] for s in range(64)]
+
+
 def sq_name(square):
     """Return algebraic square name, e.g. 0 -> 'a1'."""
     return chr(ord('a') + square % 8) + str(square // 8 + 1)
@@ -150,16 +160,16 @@ class Board(object):
         """Return (color, piece_type) at ``square`` or None if empty."""
         bit = 1 << square
         for color in (WHITE, BLACK):
-            for pt in range(6):
-                if self.pieces[color][pt] & bit:
-                    return (color, pt)
+            pcs = self.pieces[color]
+            if (pcs[0] | pcs[1] | pcs[2] | pcs[3] | pcs[4] | pcs[5]) & bit:
+                for pt in range(6):
+                    if pcs[pt] & bit:
+                        return (color, pt)
         return None
 
     def occupied(self, color):
-        bb = 0
-        for pt in range(6):
-            bb |= self.pieces[color][pt]
-        return bb
+        p = self.pieces[color]
+        return p[0] | p[1] | p[2] | p[3] | p[4] | p[5]
 
     def all_occupied(self):
         return self.occupied(WHITE) | self.occupied(BLACK)
@@ -272,35 +282,39 @@ class Board(object):
 
     def attacked_by(self, square, by_color):
         """True if ``square`` is attacked by any piece of ``by_color``."""
-        # Pawns: a pawn on s attacks square if square in PAWN_ATTACKS[opp]...
-        # simpler: check the squares a pawn would attack square from.
-        pawn_att_from = PAWN_ATTACKS[WHITE if by_color == BLACK else BLACK][square]
-        if pawn_att_from:
-            if self.pieces[by_color][PAWN] & (sum(1 << s for s in pawn_att_from)):
-                return True
+        pcs = self.pieces[by_color]
+        # A pawn of by_color attacks ``square`` if it stands where a pawn of
+        # the other color on ``square`` would attack.
+        if pcs[PAWN] & PAWN_MASKS[BLACK if by_color == WHITE else WHITE][square]:
+            return True
+        if pcs[KNIGHT] & KNIGHT_MASKS[square]:
+            return True
+        if pcs[KING] & KING_MASKS[square]:
+            return True
 
-        knights = self.pieces[by_color][KNIGHT]
-        for s in KNIGHT_MOVES[square]:
-            if knights & (1 << s):
-                return True
-
-        kings = self.pieces[by_color][KING]
-        for s in KING_MOVES[square]:
-            if kings & (1 << s):
-                return True
-
-        rooks_queens = self.pieces[by_color][ROOK] | self.pieces[by_color][QUEEN]
-        bishops_queens = self.pieces[by_color][BISHOP] | self.pieces[by_color][QUEEN]
-        occupied_bb = self.all_occupied()
-        for df, dr, path in RAYS[square]:
-            for s in path:
-                bit = 1 << s
-                if rooks_queens & bit and (df == 0 or dr == 0):
-                    return True
-                if bishops_queens & bit and df != 0 and dr != 0:
-                    return True
-                if occupied_bb & bit:
-                    break
+        rooks_queens = pcs[ROOK] | pcs[QUEEN]
+        bishops_queens = pcs[BISHOP] | pcs[QUEEN]
+        if not (rooks_queens or bishops_queens):
+            return False
+        w, b = self.pieces
+        occupied_bb = (w[0] | w[1] | w[2] | w[3] | w[4] | w[5] |
+                       b[0] | b[1] | b[2] | b[3] | b[4] | b[5])
+        if rooks_queens:
+            for path in ORTHO_RAYS[square]:
+                for s in path:
+                    bit = 1 << s
+                    if occupied_bb & bit:
+                        if rooks_queens & bit:
+                            return True
+                        break
+        if bishops_queens:
+            for path in DIAG_RAYS[square]:
+                for s in path:
+                    bit = 1 << s
+                    if occupied_bb & bit:
+                        if bishops_queens & bit:
+                            return True
+                        break
         return False
 
     def in_check(self, color):
