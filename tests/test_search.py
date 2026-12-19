@@ -41,6 +41,15 @@ class TestSearch(unittest.TestCase):
         board = parse_fen("4k3/8/8/8/8/8/8/4K2R w - - 0 1")
         self.assertGreater(evaluate(board), 400)  # extra rook for white
 
+    def test_prefers_shortest_mate(self):
+        # Ra8 mates at once; a waiting move such as Kh1 mates a move later.
+        # The fixed-depth tree search must still choose the immediate mate.
+        board = parse_fen("7k/1R6/8/8/8/8/R7/6K1 w - - 0 1")
+        searcher = Searcher()
+        score, move = searcher._negamax(board, 4, -2 * MATE_SCORE, 2 * MATE_SCORE)
+        self.assertEqual(move.uci(), "a2a8")
+        self.assertEqual(score, MATE_SCORE - 1)
+
     def test_time_limit_keeps_last_completed_iteration(self):
         # A search cut short by its time budget must return the move of the
         # deepest finished iteration, not a half-searched one.

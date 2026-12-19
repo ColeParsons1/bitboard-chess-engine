@@ -160,7 +160,7 @@ class Searcher(object):
         self._next_check = self.CHECK_EVERY
         best_move, best_score, completed = None, -MATE_SCORE * 2, 0
         for d in range(1, depth + 1):
-            score, move = self._negamax(board, d, -MATE_SCORE * 2, MATE_SCORE * 2)
+            score, move = self._negamax(board, d, -MATE_SCORE * 2, MATE_SCORE * 2, 0)
             if self.stopped:
                 # An aborted iteration only searched part of the tree; keep
                 # it only if no iteration finished at all.
@@ -175,7 +175,9 @@ class Searcher(object):
         return SearchResult(best_move, best_score, completed, self.nodes,
                             time.time() - self.start_time)
 
-    def _negamax(self, board, depth, alpha, beta):
+    def _negamax(self, board, depth, alpha, beta, ply=0):
+        """Return (score, best_move).  ``ply`` is the distance from the
+        root, used so that nearer mates score higher than distant ones."""
         self._tick()
         color = board.side
         if depth == 0:
@@ -190,7 +192,7 @@ class Searcher(object):
                 board.unmake_move()
                 continue
             any_legal = True
-            child_score, _ = self._negamax(board, depth - 1, -beta, -alpha)
+            child_score, _ = self._negamax(board, depth - 1, -beta, -alpha, ply + 1)
             score = -child_score
             board.unmake_move()
             if score > best:
@@ -202,7 +204,7 @@ class Searcher(object):
 
         if not any_legal:
             if board.in_check(color):
-                return -MATE_SCORE + depth, None   # checkmated
+                return -MATE_SCORE + ply, None     # checkmated
             return 0, None                          # stalemate
         return best, best_move
 
