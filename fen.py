@@ -14,6 +14,12 @@ CHAR_TO_PIECE = {
 
 PIECE_TO_CHAR = {(c, p): ch for ch, (c, p) in CHAR_TO_PIECE.items()}
 
+_CASTLE_BITS = {'K': CASTLE_WK, 'Q': CASTLE_WQ, 'k': CASTLE_BK, 'q': CASTLE_BQ}
+
+# Castling right -> (color, king square, rook square) that it requires.
+_CASTLE_HOMES = [(CASTLE_WK, WHITE, 4, 7), (CASTLE_WQ, WHITE, 4, 0),
+                 (CASTLE_BK, BLACK, 60, 63), (CASTLE_BQ, BLACK, 60, 56)]
+
 START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
 
 
@@ -56,15 +62,54 @@ def parse_fen(fen):
     board.castling = 0
     if castling != '-':
         for ch in castling:
-            board.castling |= {'K': CASTLE_WK, 'Q': CASTLE_WQ,
-                               'k': CASTLE_BK, 'q': CASTLE_BQ}[ch]
+            bit = _CASTLE_BITS.get(ch)
+            if bit is None or board.castling & bit:
+                raise ValueError("bad castling field %r" % castling)
+            board.castling |= bit
 
     ep = parts[3] if len(parts) > 3 else '-'
-    board.ep = None if ep in ('-', '') else (ord(ep[0]) - ord('a')) + (int(ep[1]) - 1) * 8
+    if ep == '-':
+        board.ep = None
+    else:
+        if (len(ep) != 2 or ep[0] not in 'abcdefgh'
+                or ep[1] != ('6' if board.side == WHITE else '3')):
+            raise ValueError("bad en-passant square %r for %s to move"
+                             % (ep, 'white' if board.side == WHITE else 'black'))
+        board.ep = (ord(ep[0]) - ord('a')) + (int(ep[1]) - 1) * 8
 
-    board.halfmove = int(parts[4]) if len(parts) > 4 else 0
-    board.fullmove = int(parts[5]) if len(parts) > 5 else 1
+    try:
+        board.halfmove = int(parts[4]) if len(parts) > 4 else 0
+        board.fullmove = int(parts[5]) if len(parts) > 5 else 1
+    except ValueError:
+        raise ValueError("move counters must be integers: %r" % fen)
+    if board.halfmove < 0 or board.fullmove < 1:
+        raise ValueError("move counters out of range: %r" % fen)
+    if len(parts) > 6:
+        raise ValueError("too many FEN fields: %r" % fen)
+
+    _validate(board)
     return board
+
+
+def _validate(board):
+    """Reject positions the move generator cannot handle sensibly."""
+    for color, name in ((WHITE, 'white'), (BLACK, 'black')):
+        kings = bin(board.pieces[color][KING]).count('1')
+        if kings != 1:
+            raise ValueError("%s must have exactly one king (found %d)"
+                             % (name, kings))
+    back_ranks = 0xFF | (0xFF << 56)
+    if (board.pieces[WHITE][PAWN] | board.pieces[BLACK][PAWN]) & back_ranks:
+        raise ValueError("pawns cannot stand on the first or eighth rank")
+    for bit, color, king_sq, rook_sq in _CASTLE_HOMES:
+        if board.castling & bit and not (
+                board.pieces[color][KING] >> king_sq & 1
+                and board.pieces[color][ROOK] >> rook_sq & 1):
+            raise ValueError("castling right without king and rook on "
+                             "their home squares")
+    them = BLACK if board.side == WHITE else WHITE
+    if board.in_check(them):
+        raise ValueError("the side not to move is in check")
 
 
 def to_fen(board):

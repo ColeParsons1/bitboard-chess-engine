@@ -40,6 +40,27 @@ class TestFen(unittest.TestCase):
             with self.assertRaises((ValueError, KeyError, IndexError)):
                 parse_fen(bad)
 
+    def test_illegal_positions_rejected(self):
+        cases = {
+            "no white king": "4k3/8/8/8/8/8/8/8 w - - 0 1",
+            "two black kings": "3kk3/8/8/8/8/8/8/4K3 w - - 0 1",
+            "pawn on rank 8": "P3k3/8/8/8/8/8/8/4K3 w - - 0 1",
+            "pawn on rank 1": "4k3/8/8/8/8/8/8/p3K3 w - - 0 1",
+            "castling without rook": "4k3/8/8/8/8/8/8/4K3 w K - 0 1",
+            "castling, king moved": "r3k2r/8/8/8/8/8/8/R4K1R w Q - 0 1",
+            "repeated castling flag": "r3k2r/8/8/8/8/8/8/R3K2R w KK - 0 1",
+            "unknown castling flag": "r3k2r/8/8/8/8/8/8/R3K2R w X - 0 1",
+            "ep on wrong rank": "4k3/8/8/3pP3/8/8/8/4K3 w - d3 0 1",
+            "ep garbage": "4k3/8/8/3pP3/8/8/8/4K3 w - z9 0 1",
+            "side not to move in check": "4k3/8/8/8/8/8/8/4R1K1 w - - 0 1",
+            "non-numeric clock": "4k3/8/8/8/8/8/8/4K3 w - - x 1",
+            "fullmove zero": "4k3/8/8/8/8/8/8/4K3 w - - 0 0",
+            "extra field": "4k3/8/8/8/8/8/8/4K3 w - - 0 1 extra",
+        }
+        for label, fen in cases.items():
+            with self.assertRaises(ValueError, msg=label):
+                parse_fen(fen)
+
     def test_board_round_trip_after_moves(self):
         """FEN must be stable across make/unmake cycles."""
         from moves import legal_moves
