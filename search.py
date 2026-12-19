@@ -6,7 +6,7 @@ import time
 
 from board import (
     WHITE, BLACK, PAWN, KNIGHT, BISHOP, ROOK, QUEEN, KING,
-    EN_PASSANT, Move,
+    EN_PASSANT, Move, popcount,
 )
 from moves import pseudo_legal_moves, legal_moves
 
@@ -84,6 +84,23 @@ KING_PSQT = [
      20,  30,  10,   0,   0,  10,  30,  20,
 ]
 
+# Endgame king table (same source): with the queens and most pieces gone
+# the king belongs in the centre, not tucked in a corner.
+KING_EG_PSQT = [
+    -50, -40, -30, -20, -20, -30, -40, -50,
+    -30, -20, -10,   0,   0, -10, -20, -30,
+    -30, -10,  20,  30,  30,  20, -10, -30,
+    -30, -10,  30,  40,  40,  30, -10, -30,
+    -30, -10,  30,  40,  40,  30, -10, -30,
+    -30, -10,  20,  30,  30,  20, -10, -30,
+    -30, -30,   0,   0,   0,   0, -30, -30,
+    -50, -30, -30, -30, -30, -30, -30, -50,
+]
+
+# Non-pawn material at the start (both sides); used to blend the middlegame
+# and endgame king tables as pieces come off.
+PHASE_MATERIAL = 2 * (2 * 320 + 2 * 330 + 2 * 500 + 900)
+
 PSQT = {PAWN: PAWN_PSQT, KNIGHT: KNIGHT_PSQT, BISHOP: BISHOP_PSQT,
         ROOK: ROOK_PSQT, QUEEN: QUEEN_PSQT, KING: KING_PSQT}
 
@@ -96,8 +113,20 @@ def _mirror(square):
 def evaluate(board):
     """Static evaluation from the side-to-move's perspective (centipawns)."""
     score = 0
+    w, b = board.pieces
+    non_pawn = 0
+    for pt in (KNIGHT, BISHOP, ROOK, QUEEN):
+        non_pawn += PIECE_VALUES[pt] * (popcount(w[pt]) + popcount(b[pt]))
+    phase = min(non_pawn, PHASE_MATERIAL)   # PHASE_MATERIAL = full middlegame
     for color in (WHITE, BLACK):
-        for pt in range(6):
+        k = board.pieces[color][KING]
+        if k:
+            sq = (k & -k).bit_length() - 1
+            idx = _mirror(sq) if color == WHITE else sq
+            val = (KING_PSQT[idx] * phase +
+                   KING_EG_PSQT[idx] * (PHASE_MATERIAL - phase)) // PHASE_MATERIAL
+            score += val if color == WHITE else -val
+        for pt in range(5):
             bb = board.pieces[color][pt]
             while bb:
                 s = (bb & -bb).bit_length() - 1

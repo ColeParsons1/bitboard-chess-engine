@@ -47,9 +47,18 @@ class TestSearch(unittest.TestCase):
         black_e5 = evaluate(parse_fen("4k3/8/8/4p3/8/8/8/4K3 b - - 0 1"))
         black_e7 = evaluate(parse_fen("4k3/4p3/8/8/8/8/8/4K3 b - - 0 1"))
         self.assertGreater(black_e5, black_e7)
-        castled = evaluate(parse_fen("r5k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1"))
-        exposed = evaluate(parse_fen("r5k1/5ppp/8/8/8/6K1/5PPP/R7 w - - 0 1"))
+        castled = evaluate(parse_fen("rnbq1rk1/pppppppp/8/8/8/8/PPPPPPPP/RNBQ1RK1 w - - 0 1"))
+        exposed = evaluate(parse_fen("rnbq1rk1/pppppppp/8/8/8/6K1/PPPPPPPP/RNBQ1R2 w - - 0 1"))
         self.assertGreater(castled, exposed)
+
+    def test_king_centralises_in_endgames_only(self):
+        corner = evaluate(parse_fen("7k/8/8/8/8/8/P7/K7 w - - 0 1"))
+        centre = evaluate(parse_fen("7k/8/8/8/3K4/8/P7/8 w - - 0 1"))
+        self.assertGreater(centre, corner + 50)
+        # With all pieces on, the castled corner king is still preferred.
+        start = "rnbq1rk1/pppppppp/8/8/8/8/PPPPPPPP/RNBQ1RK1 w - - 0 1"
+        central = "rnbq1rk1/pppppppp/8/8/8/4K3/PPPPPPPP/RNBQ1R2 w - - 0 1"
+        self.assertGreater(evaluate(parse_fen(start)), evaluate(parse_fen(central)))
 
     def test_evaluation_material(self):
         board = parse_fen("4k3/8/8/8/8/8/8/4K2R w - - 0 1")

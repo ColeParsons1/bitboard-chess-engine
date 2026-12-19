@@ -76,7 +76,8 @@ positions with en-passant pins and underpromotions.
   `O-O-O`, `Re8#`)
 - Perft and divide (per-root-move node counting)
 - Negamax search with alpha-beta pruning and iterative deepening
-- Material + midgame piece-square evaluation (Simplified Evaluation tables)
+- Material + piece-square evaluation (Simplified Evaluation tables), with
+  the king table tapered from middlegame to endgame by non-pawn material
 - Move ordering: transposition-table move, MVV-LVA captures, killer
   moves, then quiet moves by history score
 - Transposition table (kept across moves in play mode); tests check it
@@ -113,7 +114,10 @@ correctness into measurable strength:
 - [ ] **Perft speed**: bulk-counting at the leaf level, then C via
       ctypes for the hot move-generation path (bar: keep 100% perft
       agreement with the Python tables)
-- [ ] Endgame-specific evaluation (king activity, pawn race)
+- [x] Endgame king table blended in as material comes off: depth 3
+      self-play now mates K+R v K (77 plies) and keeps the pawn in K+P v K
+      (it lost it to a draw before); K+Q v K still needs adjudication
+- [ ] Mop-up evaluation (drive the lone king to the edge) and pawn races
 - [x] UCI protocol for use with chess GUIs (`cli.py uci`)
 - [ ] Rating on a public ladder through the UCI front end (a strength
       measurement, not just a feature)
