@@ -4,6 +4,51 @@ A chess engine written in pure Python (standard library only) that uses
 **bitboards** for board representation, **perft-validated** legal move
 generation, and **negamax search with alpha-beta pruning**.
 
+## The hard system
+
+The core engine is the **negamax alpha-beta search** running on top of
+perft-exact move generation. The hard problem is *correctness AND
+strength*: every one of the up to ~40 moves in a position must be legal
+(pins, en-passant discovered checks, castling through check,
+underpromotions), and the search must convert that correctness into
+measurable playing strength.
+
+**How it is scored** — run the suite:
+
+```
+python3 -m unittest discover -s tests -v
+```
+
+- **Move-generation correctness**: perft node counts must match the
+  published references exactly — start position depths 1–4 =
+  20 / 400 / 8,902 / 197,281, plus kiwipete and three other adversarial
+  positions (en-passant pins, castling, promotion captures). All 25
+  tests pass in ~20 s as of the last run.
+- **Search correctness**: the suite asserts the engine finds mate-in-one,
+  prefers a free queen, only returns legal moves, and that evaluation
+  signs are from the side to move's perspective. It finds Qxf7# in a
+  live Italian-game position at depth 3.
+- **Playing strength today**: there is no self-play Elo ladder in the repo
+  yet — that is the roadmap's headline item. What is measured now is
+  search throughput and depth-in-budget (below).
+
+**Scale it must handle**: full games at several seconds per move. On the
+reference machine (Apple Silicon, Python 3.9) the engine searches at
+~15,000 nodes/s (with quiescence and make/unmake, no board copying):
+
+| Measurement (last run) | Result |
+| --- | --- |
+| Perft speed, start position | 197,281 nodes at depth 4 in 6.8 s = ~28,900 nodes/s |
+| Perft speed, kiwipete | 97,862 nodes at depth 3 in 3.0 s = ~32,900 nodes/s |
+| Search, start position, depth 3 complete | 0.8 s (11,937 nodes) |
+| Search, start position, depth 4 complete | 12.2 s (178,537 nodes) |
+| Search in a 5 s budget (start position) | completes depth 3, aborts depth 4 mid-iteration via its node-count time check |
+
+The honest statement of the bar: at ~15k nodes/s in pure Python the
+engine reaches depth 3–4 in a few-second budget. A competitive engine
+needs depth 6+ in the same budget; the roadmap is cut so that most
+milestones attack exactly that gap (see below).
+
 ## Overview
 
 Each of the 12 piece-type/color combinations is stored as a single 64-bit
@@ -33,13 +78,26 @@ positions with en-passant pins and underpromotions.
 
 ## Roadmap
 
-- [ ] Transposition table with Zobrist hashing
-- [ ] Killer moves and history heuristic for move ordering
-- [ ] Null-move pruning and late move reductions
+Most of the remaining work attacks the hard problem — turning perft-exact
+correctness into measurable strength:
+
+- [ ] **Self-play Elo ladder**: gauntlet of engine-vs-engine matches at
+      fixed node budgets (e.g. this engine at 2 s vs 0.5 s per move),
+      so every search change lands with a win-rate delta — the missing
+      top-level score for the search
+- [ ] **Tactical test suite**: a standard set (WAC / mate-in-N positions)
+      run as part of the unit tests, reporting puzzles-solved by depth
+- [ ] **Transposition table with Zobrist hashing** to stop re-searching
+      repeated subtrees
+- [ ] **Killer moves and history heuristic** for move ordering
+- [ ] **Null-move pruning and late move reductions** — the biggest
+      depth-per-second levers
+- [ ] **Perft speed**: bulk-counting at the leaf level, then C via
+      ctypes for the hot move-generation path (bar: keep 100% perft
+      agreement with the Python tables)
 - [ ] Endgame-specific evaluation (king activity, pawn race)
-- [ ] Opening book support
-- [ ] UCI protocol for use with chess GUIs
-- [ ] Performance: port hot paths to C via ctypes
+- [ ] UCI protocol for use with chess GUIs (unlocks rating on public
+      ladders, which is a strength measurement, not just a feature)
 
 ## Requirements
 
