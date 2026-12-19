@@ -78,6 +78,10 @@ def play(fen=START_FEN, human_color=WHITE, depth=4):
             else:
                 print("stalemate.")
             return
+        reason = board.draw_reason()
+        if reason:
+            print("draw by %s." % reason)
+            return
         if human_color is not None and board.side != human_color:
             _engine_move(board, searcher, depth)
             continue

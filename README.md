@@ -74,7 +74,10 @@ positions with en-passant pins and underpromotions.
 - Material + midgame piece-square evaluation (Simplified Evaluation tables)
 - MVV-LVA capture move ordering
 - Quiescence search (captures only) to dampen horizon effects
-- Mate/stalemate detection with mate-distance scores
+- Mate/stalemate detection with mate-distance scores (nearest mate wins)
+- Draw rules: threefold repetition, fifty-move rule and insufficient
+  material; the search scores repeated or dead positions as 0 and play
+  mode announces the draw
 - ASCII board rendering and an interactive play mode against the engine
 - CLI: `board`, `perft`, `eval`, `play`
 

@@ -178,11 +178,24 @@ class Searcher(object):
         return SearchResult(best_move, best_score, completed, self.nodes,
                             time.time() - self.start_time)
 
+    @staticmethod
+    def _is_draw(board):
+        """Draw rules inside the tree.  A single repetition counts: if the
+        position recurs, the side that could avoid it already had the
+        chance, so the line is scored as a draw."""
+        if board.halfmove >= 100:
+            return True
+        if board.halfmove >= 4 and board.hash in board.history[-board.halfmove:]:
+            return True
+        return board.insufficient_material()
+
     def _negamax(self, board, depth, alpha, beta, ply=0):
         """Return (score, best_move).  ``ply`` is the distance from the
         root, used so that nearer mates score higher than distant ones."""
         self._tick()
         color = board.side
+        if ply > 0 and self._is_draw(board):
+            return 0, None
         if depth == 0:
             return self._quiescence(board, alpha, beta), None
 

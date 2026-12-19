@@ -377,6 +377,45 @@ class Board(object):
 
     # -- misc ----------------------------------------------------------------
 
+    # -- draw rules -----------------------------------------------------------
+
+    def repetition_count(self):
+        """How many times the current position has occurred, counting this
+        occurrence.  Only positions since the last capture or pawn move (the
+        halfmove clock window) can repeat."""
+        window = self.history[-self.halfmove:] if self.halfmove else []
+        return 1 + window.count(self.hash)
+
+    def is_fifty_move_draw(self):
+        return self.halfmove >= 100
+
+    def insufficient_material(self):
+        """True for K v K, K+minor v K and K+B v K+B with same-colored
+        bishops: positions where neither side can ever mate."""
+        w, b = self.pieces
+        if w[PAWN] | b[PAWN] | w[ROOK] | b[ROOK] | w[QUEEN] | b[QUEEN]:
+            return False
+        minors = w[KNIGHT] | w[BISHOP] | b[KNIGHT] | b[BISHOP]
+        count = popcount(minors)
+        if count <= 1:
+            return True
+        if w[KNIGHT] | b[KNIGHT]:
+            return False
+        light = 0x55AA55AA55AA55AA  # b1, d1, ... light squares
+        bishops = w[BISHOP] | b[BISHOP]
+        return not (bishops & light) or not (bishops & ~light)
+
+    def draw_reason(self):
+        """Name of the draw rule that applies now (ignoring stalemate), or
+        None."""
+        if self.is_fifty_move_draw():
+            return "fifty-move rule"
+        if self.repetition_count() >= 3:
+            return "threefold repetition"
+        if self.insufficient_material():
+            return "insufficient material"
+        return None
+
     def ascii(self):
         """Return an ASCII rendering of the board, rank 8 first."""
         rows = []
