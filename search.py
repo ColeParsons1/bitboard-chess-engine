@@ -313,6 +313,26 @@ class Searcher(object):
         return alpha
 
 
+def mate_in(score):
+    """Moves to mate for a mate score (positive: side to move mates,
+    negative: side to move gets mated), or None for ordinary scores."""
+    if score > MATE_BOUND:
+        return (MATE_SCORE - score + 1) // 2
+    if score < -MATE_BOUND:
+        return -((MATE_SCORE + score + 1) // 2)
+    return None
+
+
+def format_score(score):
+    """Human-readable score: 'mate in 2', 'mated in 1' or '+35 cp'."""
+    m = mate_in(score)
+    if m is None:
+        return "%+d cp" % score
+    if m > 0:
+        return "mate in %d" % m
+    return "mated in %d" % -m
+
+
 def find_best_move(board, depth=3, time_limit=None):
     """Convenience wrapper returning (move, score)."""
     searcher = Searcher()

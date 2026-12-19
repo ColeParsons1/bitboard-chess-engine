@@ -8,7 +8,7 @@ from board import WHITE, BLACK
 from fen import parse_fen, to_fen, START_FEN
 from moves import legal_moves
 from perft import perft
-from search import Searcher, MATE_SCORE
+from search import Searcher, MATE_SCORE, format_score
 
 WELCOME = """Commands:
   e2e4        play a move (from-to, promotion e7e8q)
@@ -54,8 +54,9 @@ def parse_move_uci(board, uci):
 
 def _engine_move(board, searcher, depth):
     result = searcher.search(board, depth)
-    print("engine: %s  (score %d, %d nodes, %.2fs)" %
-          (result.move.uci(), result.score, result.nodes, result.elapsed))
+    print("engine: %s  (%s, depth %d, %d nodes, %.2fs)" %
+          (result.move.uci(), format_score(result.score), result.depth,
+           result.nodes, result.elapsed))
     board.make_move(result.move)
 
 

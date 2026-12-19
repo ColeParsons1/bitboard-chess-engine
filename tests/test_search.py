@@ -74,6 +74,15 @@ class TestSearch(unittest.TestCase):
         self.assertEqual(result.move, full.move)
         self.assertEqual(result.score, full.score)
 
+    def test_format_score(self):
+        from search import format_score, mate_in
+        self.assertEqual(format_score(35), "+35 cp")
+        self.assertEqual(format_score(-120), "-120 cp")
+        self.assertEqual(format_score(MATE_SCORE - 1), "mate in 1")
+        self.assertEqual(format_score(MATE_SCORE - 3), "mate in 2")
+        self.assertEqual(format_score(-(MATE_SCORE - 2)), "mated in 1")
+        self.assertIsNone(mate_in(500))
+
 
 class TestTranspositionTable(unittest.TestCase):
     POSITIONS = [

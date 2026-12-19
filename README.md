@@ -213,7 +213,7 @@ FEN: rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1
 side to move: white
 > e2e4
 ...
-engine: b8c6  (score 75, 12234 nodes, 0.91s)
+engine: b8c6  (+75 cp, depth 3, 1882 nodes, 0.09s)
 8 r . b q k b n r
 7 p p p p p p p p
 6 . . n . . . . .
@@ -227,7 +227,21 @@ FEN: r1bqkbnr/pppppppp/2n5/8/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 1 2
 side to move: white
 > d2d4
 ...
-engine: g8f6  (score 100, 14058 nodes, 1.95s)
+engine: g8f6  (+100 cp, depth 3, 7377 nodes, 0.43s)
+```
+
+Scores are shown in centipawns, or as a mate distance once the search
+proves one:
+
+```
+$ python3 cli.py play --color both --fen "6k1/5ppp/8/8/8/8/5PPP/4R1K1 w - - 0 1"
+...
+> go 3
+engine: e1e8  (mate in 1, depth 2, 253 nodes, 0.01s)
+...
+FEN: 4R1k1/5ppp/8/8/8/8/5PPP/6K1 b - - 1 1
+side to move: black
+checkmate.
 ```
 
 Perft is also available standalone: `python3 perft.py 3 --divide`.

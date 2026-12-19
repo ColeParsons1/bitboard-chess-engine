@@ -82,6 +82,14 @@ class TestCli(unittest.TestCase):
         self.assertEqual(out.count("usage: go [depth]"), 2)
         self.assertEqual(out.count("engine:"), 0)
 
+    def test_engine_reports_mate_distance(self):
+        inputs = iter(["go 3", "quit"])
+        with mock.patch("builtins.input", lambda prompt="": next(inputs)):
+            out = self.run_cli(["play", "--color", "both",
+                                "--fen", "6k1/5ppp/8/8/8/8/5PPP/4R1K1 w - - 0 1"])
+        self.assertIn("engine: e1e8  (mate in 1", out)
+        self.assertIn("checkmate.", out)
+
     def test_play_detects_checkmate(self):
         # Fool's mate final position: white is checkmated.
         fen = "rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3"
